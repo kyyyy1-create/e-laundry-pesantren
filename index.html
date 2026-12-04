@@ -1355,9 +1355,33 @@
         const { error } = await supabaseClient
           .from('laundry_app_data')
           .upsert(batch, { onConflict: 'entity_type,entity_key' });
-        if (error) throw new Error(`Gagal menyimpan data cloud: ${error.message}`);
+        if (error) {
+          const entities = batch.map(row =>
+            `${row.entity_type}/${row.entity_key} (gender: ${row.gender || 'tidak diketahui'})`
+          ).join(', ');
+          throw new Error(`Gagal menyimpan data cloud untuk ${entities}: ${error.message}`);
+        }
       }
       return preparedRows;
+    }
+
+    function getCloudEntityChanges(desired = buildCloudEntities()) {
+      const changed = [];
+      const deleted = [];
+      for (const [id, entity] of desired) {
+        const previous = cloudSyncBaseline.get(id);
+        if (!previous ||
+          previous.gender !== entity.gender ||
+          JSON.stringify(previous.payload) !== JSON.stringify(entity.payload)) {
+          changed.push({ id, entity, previous });
+        }
+      }
+      for (const [id, previous] of cloudSyncBaseline) {
+        if (CLOUD_SYNC_MANAGED_TYPES.has(previous.entity_type) && !desired.has(id)) {
+          deleted.push({ id, previous });
+        }
+      }
+      return { changed, deleted };
     }
 
     async function initializeCloudFromThisDevice(rows) {
@@ -1449,78 +1473,78 @@
         setCloudSyncStatus('Menyinkronkan...', 'pending');
         await uploadSharedLogoIfNeeded();
         const desired = buildCloudEntities();
-        const changed = [];
-        const deleted = [];
-
-        for (const [id, entity] of desired) {
-          const previous = cloudSyncBaseline.get(id);
-          if (!previous ||
-            previous.gender !== entity.gender ||
-            JSON.stringify(previous.payload) !== JSON.stringify(entity.payload)) {
-            changed.push({ id, entity, previous });
-          }
-        }
-        for (const [id, previous] of cloudSyncBaseline) {
-          if (CLOUD_SYNC_MANAGED_TYPES.has(previous.entity_type) && !desired.has(id)) {
-            deleted.push({ id, previous });
-          }
-        }
+        const { changed, deleted } = getCloudEntityChanges(desired);
+        const syncErrors = [];
 
         for (const item of changed) {
-          const { data, error } = await supabaseClient
-            .from('laundry_app_data')
-            .select('updated_at')
-            .eq('entity_type', item.entity.entity_type)
-            .eq('entity_key', item.entity.entity_key)
-            .maybeSingle();
-          if (error) throw new Error(`Gagal memeriksa konflik sinkronisasi: ${error.message}`);
-          const remoteUpdatedAt = data?.updated_at || null;
-          const baselineUpdatedAt = item.previous?.updated_at || null;
-          if (remoteUpdatedAt !== baselineUpdatedAt) {
-            throw new Error(
-              `Konflik pada data "${item.entity.entity_type}/${item.entity.entity_key}". ` +
-              'Data cloud berubah dari perangkat lain.'
-            );
+          try {
+            const { data, error } = await supabaseClient
+              .from('laundry_app_data')
+              .select('updated_at')
+              .eq('entity_type', item.entity.entity_type)
+              .eq('entity_key', item.entity.entity_key)
+              .maybeSingle();
+            if (error) throw new Error(`Gagal memeriksa konflik sinkronisasi: ${error.message}`);
+            const remoteUpdatedAt = data?.updated_at || null;
+            const baselineUpdatedAt = item.previous?.updated_at || null;
+            if (remoteUpdatedAt !== baselineUpdatedAt) {
+              syncErrors.push(
+                `Konflik pada data "${item.entity.entity_type}/${item.entity.entity_key}". ` +
+                'Data cloud berubah dari perangkat lain.'
+              );
+              continue;
+            }
+            const [writtenRow] = await writeCloudRows([item.entity]);
+            cloudSyncBaseline.set(item.id, writtenRow);
+          } catch (error) {
+            syncErrors.push(error?.message || String(error));
           }
-          const [writtenRow] = await writeCloudRows([item.entity]);
-          cloudSyncBaseline.set(item.id, writtenRow);
         }
 
         for (const item of deleted) {
-          const { data, error } = await supabaseClient
-            .from('laundry_app_data')
-            .select('updated_at')
-            .eq('entity_type', item.previous.entity_type)
-            .eq('entity_key', item.previous.entity_key)
-            .maybeSingle();
-          if (error) throw new Error(`Gagal memeriksa penghapusan cloud: ${error.message}`);
-          if (data && data.updated_at !== item.previous.updated_at) {
-            throw new Error(`Konflik saat menghapus "${item.previous.entity_type}/${item.previous.entity_key}".`);
-          }
-          const { data: deletedRows, error: deleteError } = await supabaseClient
-            .from('laundry_app_data')
-            .delete()
-            .eq('entity_type', item.previous.entity_type)
-            .eq('entity_key', item.previous.entity_key)
-            .select('entity_type');
-          if (deleteError) throw new Error(`Gagal menghapus data cloud: ${deleteError.message}`);
-          if (!deletedRows?.length) {
-            const { data: remainingRow, error: verifyError } = await supabaseClient
+          try {
+            const { data, error } = await supabaseClient
               .from('laundry_app_data')
-              .select('entity_type')
+              .select('updated_at')
               .eq('entity_type', item.previous.entity_type)
               .eq('entity_key', item.previous.entity_key)
               .maybeSingle();
-            if (verifyError) throw new Error(`Gagal memverifikasi penghapusan cloud: ${verifyError.message}`);
-            if (remainingRow) {
-              throw new Error(`Akun ini tidak memiliki izin untuk menghapus "${item.previous.entity_type}/${item.previous.entity_key}".`);
+            if (error) throw new Error(`Gagal memeriksa penghapusan cloud: ${error.message}`);
+            if (data && data.updated_at !== item.previous.updated_at) {
+              throw new Error(`Konflik saat menghapus "${item.previous.entity_type}/${item.previous.entity_key}".`);
             }
+            const { data: deletedRows, error: deleteError } = await supabaseClient
+              .from('laundry_app_data')
+              .delete()
+              .eq('entity_type', item.previous.entity_type)
+              .eq('entity_key', item.previous.entity_key)
+              .select('entity_type');
+            if (deleteError) throw new Error(`Gagal menghapus data cloud: ${deleteError.message}`);
+            if (!deletedRows?.length) {
+              const { data: remainingRow, error: verifyError } = await supabaseClient
+                .from('laundry_app_data')
+                .select('entity_type')
+                .eq('entity_type', item.previous.entity_type)
+                .eq('entity_key', item.previous.entity_key)
+                .maybeSingle();
+              if (verifyError) throw new Error(`Gagal memverifikasi penghapusan cloud: ${verifyError.message}`);
+              if (remainingRow) {
+                throw new Error(`Akun ini tidak memiliki izin untuk menghapus "${item.previous.entity_type}/${item.previous.entity_key}".`);
+              }
+            }
+            cloudSyncBaseline.delete(item.id);
+          } catch (error) {
+            syncErrors.push(error?.message || String(error));
           }
-          cloudSyncBaseline.delete(item.id);
         }
 
         const rows = await fetchCloudEntities();
         cloudSyncBaseline = cloudRowsToMap(rows);
+        if (syncErrors.length) {
+          throw new Error(
+            `Sebagian data belum tersinkron (${syncErrors.length}):\n${syncErrors.join('\n')}`
+          );
+        }
         cloudErrorAlertShown = false;
         setCloudSyncStatus(`Tersinkron ${new Date().toLocaleTimeString('id-ID')}`, 'success');
         success = true;
@@ -1557,6 +1581,11 @@
       if (cloudSyncBlocked) return;
       if (cloudSyncInProgress || cloudSyncTimer) {
         cloudRefreshPending = true;
+        return;
+      }
+      const pendingChanges = getCloudEntityChanges();
+      if (pendingChanges.changed.length || pendingChanges.deleted.length) {
+        setCloudSyncStatus('Belum tersinkron: perubahan lokal masih tertunda', 'error');
         return;
       }
       const rows = await fetchCloudEntities();
@@ -1612,7 +1641,8 @@
       }
       clearTimeout(cloudSyncTimer);
       cloudSyncTimer = null;
-      await persistCloudChanges();
+      const synced = await persistCloudChanges();
+      if (!synced) return;
       await refreshCloudState().catch(reportCloudSyncError);
     }
 
