@@ -498,7 +498,8 @@ begin
   );
   get diagnostics v_deleted_app_rows = row_count;
 
-  delete from public.laundry_records;
+  delete from public.laundry_records
+  where id is not null;
   get diagnostics v_deleted_legacy_rows = row_count;
 
   update public.laundry_app_data
