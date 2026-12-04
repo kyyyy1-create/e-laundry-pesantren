@@ -212,22 +212,64 @@ set search_path = public, auth, pg_temp
 as $$
   select case
     when public.current_laundry_role() = 'admin' then true
-    when target_type in ('schedule', 'uniforms', 'app_settings')
+    when target_type in ('schedule', 'uniforms')
       then public.has_laundry_permission('schedule.manage')
+        and public.current_laundry_gender() = 'all'
+    when target_type = 'app_settings'
+      then public.has_laundry_permission('profile.manage')
         and public.current_laundry_gender() = 'all'
     when target_type = 'asrama_list'
       then public.has_laundry_permission('database.manage')
         and public.current_laundry_gender() = 'all'
     when target_type = 'mutations'
       then public.can_manage_laundry_gender(target_gender, 'database.mutation')
+        or public.can_manage_laundry_gender(target_gender, 'database.manage')
     when target_type in ('santri', 'database')
       then public.can_manage_laundry_gender(target_gender, 'database.manage')
+    when target_type = 'record_collection'
+      then public.can_manage_laundry_gender(target_gender, 'collection.edit')
+        or (
+          public.has_laundry_permission('schedule.manage')
+          and public.current_laundry_gender() = 'all'
+        )
+    when target_type = 'record_pickup'
+      then public.can_manage_laundry_gender(target_gender, 'pickup.edit')
+        or (
+          public.has_laundry_permission('schedule.manage')
+          and public.current_laundry_gender() = 'all'
+        )
+    when target_type = 'record_late'
+      then public.can_manage_laundry_gender(target_gender, 'late.manage')
+        or (
+          public.has_laundry_permission('schedule.manage')
+          and public.current_laundry_gender() = 'all'
+        )
+    when target_type = 'pickup_delegate'
+      then public.has_laundry_permission('pickup.edit')
+        and (
+          (target_gender is not null and (
+            public.current_laundry_gender() = 'all'
+            or public.current_laundry_gender() = target_gender
+          ))
+          or (target_gender is null and public.current_laundry_gender() = 'all')
+        )
+        or (
+          public.has_laundry_permission('schedule.manage')
+          and public.current_laundry_gender() = 'all'
+        )
     when target_type = 'late_queue'
       then public.can_manage_laundry_gender(target_gender, 'late.manage')
+        or public.can_manage_laundry_gender(target_gender, 'database.manage')
+        or (
+          public.has_laundry_permission('schedule.manage')
+          and public.current_laundry_gender() = 'all'
+        )
     when target_type = 'berita_acara'
       then public.has_laundry_permission('berita_acara.manage')
-        and (target_gender is null or public.current_laundry_gender() = 'all'
-          or public.current_laundry_gender() = target_gender)
+        and (
+          public.current_laundry_gender() = 'all'
+          or (target_gender is not null and public.current_laundry_gender() = target_gender)
+        )
     else false
   end
 $$;
@@ -328,23 +370,109 @@ create policy laundry_records_delete_scoped
 drop policy if exists laundry_app_data_read_authenticated on public.laundry_app_data;
 create policy laundry_app_data_read_authenticated
   on public.laundry_app_data for select to authenticated
-  using (public.current_laundry_role() is not null);
+  using (
+    public.current_laundry_role() is not null
+    and (
+      entity_type <> 'officer_profile'
+      or entity_key = auth.uid()::text
+      or public.has_laundry_permission('profile.manage')
+    )
+  );
 
 drop policy if exists laundry_app_data_insert_scoped on public.laundry_app_data;
 create policy laundry_app_data_insert_scoped
   on public.laundry_app_data for insert to authenticated
-  with check (public.can_manage_laundry_app_data(entity_type, gender));
+  with check (
+    case entity_type
+      when 'officer_profile' then
+        entity_key = auth.uid()::text
+        or public.has_laundry_permission('profile.manage')
+      when 'sync_metadata' then public.current_laundry_role() = 'admin'
+      else public.can_manage_laundry_app_data(entity_type, gender)
+    end
+  );
 
 drop policy if exists laundry_app_data_update_scoped on public.laundry_app_data;
 create policy laundry_app_data_update_scoped
   on public.laundry_app_data for update to authenticated
-  using (public.can_manage_laundry_app_data(entity_type, gender))
-  with check (public.can_manage_laundry_app_data(entity_type, gender));
+  using (
+    case entity_type
+      when 'officer_profile' then
+        entity_key = auth.uid()::text
+        or public.has_laundry_permission('profile.manage')
+      when 'sync_metadata' then public.current_laundry_role() = 'admin'
+      else public.can_manage_laundry_app_data(entity_type, gender)
+    end
+  )
+  with check (
+    case entity_type
+      when 'officer_profile' then
+        entity_key = auth.uid()::text
+        or public.has_laundry_permission('profile.manage')
+      when 'sync_metadata' then public.current_laundry_role() = 'admin'
+      else public.can_manage_laundry_app_data(entity_type, gender)
+    end
+  );
 
 drop policy if exists laundry_app_data_delete_scoped on public.laundry_app_data;
 create policy laundry_app_data_delete_scoped
   on public.laundry_app_data for delete to authenticated
-  using (public.can_manage_laundry_app_data(entity_type, gender));
+  using (
+    case entity_type
+      when 'officer_profile' then public.has_laundry_permission('profile.manage')
+      when 'sync_metadata' then public.current_laundry_role() = 'admin'
+      else public.can_manage_laundry_app_data(entity_type, gender)
+    end
+  );
+
+insert into storage.buckets (id, name, public)
+values ('laundry-pondok-branding', 'laundry-pondok-branding', true)
+on conflict (id) do nothing;
+
+drop policy if exists laundry_assets_admin_upload on storage.objects;
+create policy laundry_assets_admin_upload
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'laundry-pondok-branding'
+    and public.current_laundry_role() is not null
+    and public.has_laundry_permission('profile.manage')
+  );
+
+drop policy if exists laundry_assets_admin_update on storage.objects;
+create policy laundry_assets_admin_update
+  on storage.objects for update to authenticated
+  using (
+    bucket_id = 'laundry-pondok-branding'
+    and public.current_laundry_role() is not null
+    and public.has_laundry_permission('profile.manage')
+  )
+  with check (
+    bucket_id = 'laundry-pondok-branding'
+    and public.current_laundry_role() is not null
+    and public.has_laundry_permission('profile.manage')
+  );
+
+drop policy if exists laundry_assets_admin_delete on storage.objects;
+create policy laundry_assets_admin_delete
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'laundry-pondok-branding'
+    and public.current_laundry_role() is not null
+    and public.has_laundry_permission('profile.manage')
+  );
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+    and not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = 'laundry_app_data'
+    ) then
+    alter publication supabase_realtime add table public.laundry_app_data;
+  end if;
+end $$;
 
 drop policy if exists laundry_history_read_admin on public.laundry_history;
 create policy laundry_history_read_admin

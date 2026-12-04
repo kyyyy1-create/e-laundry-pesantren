@@ -158,7 +158,8 @@
             <div class="text-xs text-emerald-200">
               Petugas: <span id="activeOfficerName" class="font-semibold text-white">-</span>
               (<span id="activeOfficerUsername" class="font-mono text-emerald-100">-</span>) •
-              <span id="liveClock" class="font-mono">-</span>
+              <span id="liveClock" class="font-mono">-</span> •
+              <span id="cloudSyncStatus" role="status" aria-live="polite" class="font-semibold">Belum tersinkron</span>
             </div>
           </div>
         </div>
@@ -171,9 +172,9 @@
           <span id="ontimeBadge" class="rounded-full bg-emerald-700 px-3 py-1 text-xs font-semibold text-emerald-100">
             Jam On-Time
           </span>
-          <button onclick="runAutoEscalationCheck(); renderAll();" title="Sinkronisasi status & cek 14 hari"
+          <button onclick="runCloudSyncNow()" title="Sinkronkan data bersama ke cloud"
             class="rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-medium hover:bg-emerald-700">
-            Sync Status
+            Sinkronkan
           </button>
           <button onclick="logoutOfficer()" class="rounded-lg bg-red-600/90 px-3 py-1.5 text-xs font-semibold hover:bg-red-600">
             Keluar
@@ -822,7 +823,7 @@
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Upload Logo Pondok Pesantren Dairi</label>
               <input id="profLogoFile" type="file" accept="image/*" onchange="handleProfileImage(event, 'logo')" class="w-full rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs" />
-              <p class="mt-1 text-[11px] text-slate-500">Logo diterapkan di header, laporan, dan ikon tab setelah disimpan.</p>
+              <p class="mt-1 text-[11px] text-slate-500">Logo bersama akan tersimpan di cloud dan tampil di semua perangkat. Perubahan memerlukan izin akun.</p>
               <div id="profLogoPreview" class="mt-2"></div>
             </div>
             <div class="md:col-span-2 rounded-xl bg-amber-50 border border-amber-200 p-3">
@@ -944,6 +945,24 @@
     let charts = {};
     let currentProfile = null;
     let managedProfiles = [];
+    let cloudSyncReady = false;
+    let cloudSyncInProgress = false;
+    let cloudSyncBlocked = false;
+    let cloudSyncRequested = false;
+    let cloudRefreshPending = false;
+    let cloudSyncTimer = null;
+    let cloudRefreshTimer = null;
+    let cloudRealtimeChannel = null;
+    let cloudRefreshListenersRegistered = false;
+    let cloudErrorAlertShown = false;
+    let cloudSyncBaseline = new Map();
+    const CLOUD_SYNC_MARKER_TYPE = 'sync_metadata';
+    const CLOUD_SYNC_MARKER_KEY = 'shared_state_v1';
+    const CLOUD_SYNC_MANAGED_TYPES = new Set([
+      'app_settings', 'schedule', 'uniforms', 'asrama_list', 'santri',
+      'record_collection', 'record_pickup', 'record_late', 'pickup_delegate',
+      'late_queue', 'mutations', 'berita_acara', 'officer_profile'
+    ]);
 
     const MENU_PERMISSIONS = [
       ['dashboard', 'Dasbor'], ['jadwal', 'Jadwal & Seragam'], ['pengumpulan', 'Pengumpulan'],
@@ -1008,7 +1027,7 @@
       }
     }
 
-    function saveState() {
+    function saveLocalState() {
       const persistedState = { ...state, activeOfficer: null };
       const safeOfficers = persistedState.officers.map(officer => {
         const safeOfficer = { ...officer };
@@ -1016,6 +1035,590 @@
         return safeOfficer;
       });
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...persistedState, officers: safeOfficers }));
+    }
+
+    function cloudEntityId(entityType, entityKey) {
+      return `${entityType}:${entityKey}`;
+    }
+
+    function supabaseGender(gender) {
+      if (gender === 'Pria' || gender === 'putra') return 'putra';
+      if (gender === 'Wanita' || gender === 'putri') return 'putri';
+      return null;
+    }
+
+    function findSantriGender(santriId) {
+      const santri = state.santri.find(item => item.id === santriId);
+      return supabaseGender(santri?.gender);
+    }
+
+    function findEntityGender(entityType, entityKey, santriId) {
+      return findSantriGender(santriId) ||
+        cloudSyncBaseline.get(cloudEntityId(entityType, entityKey))?.gender ||
+        null;
+    }
+
+    function addCloudEntity(entities, entityType, entityKey, gender, payload) {
+      const row = {
+        entity_type: entityType,
+        entity_key: String(entityKey),
+        gender: supabaseGender(gender),
+        payload: structuredClone(payload)
+      };
+      entities.set(cloudEntityId(entityType, entityKey), row);
+    }
+
+    function buildCloudEntities(sourceState = state) {
+      const entities = new Map();
+      addCloudEntity(entities, 'app_settings', 'shared', null, {
+        pondokLogo: sourceState.pondokLogo || ''
+      });
+      addCloudEntity(entities, 'schedule', 'shared', null, sourceState.schedule || []);
+      addCloudEntity(entities, 'uniforms', 'shared', null, {
+        uniforms: sourceState.uniforms || {},
+        optionalUniformItems: sourceState.optionalUniformItems || {}
+      });
+      addCloudEntity(entities, 'asrama_list', 'shared', null, sourceState.asramaList || []);
+
+      (sourceState.santri || []).forEach(item => {
+        addCloudEntity(entities, 'santri', item.id, item.gender, item);
+      });
+
+      const collectionFields = [
+        'collectedItems', 'collected', 'collectedAt', 'officer', 'collectNote'
+      ];
+      const pickupFields = ['pickedItems', 'pickedUp', 'pickedAt'];
+      const lateFields = [
+        'lateStatus', 'collectedItems', 'collected', 'collectedAt',
+        'collectNote', 'officer'
+      ];
+      Object.entries(sourceState.records || {}).forEach(([recordKey, record]) => {
+        const base = {
+          date: record.date,
+          uniformType: record.uniformType,
+          santriId: record.santriId
+        };
+        const fieldsFor = fields => Object.fromEntries(
+          fields.filter(field => Object.prototype.hasOwnProperty.call(record, field))
+            .map(field => [field, record[field]])
+        );
+        if (record.lateStatus) {
+          const payload = { ...base, ...fieldsFor(lateFields) };
+          addCloudEntity(
+            entities,
+            'record_late',
+            recordKey,
+            findEntityGender('record_late', recordKey, record.santriId),
+            payload
+          );
+        } else {
+          const payload = { ...base, ...fieldsFor(collectionFields) };
+          if (Object.keys(payload).length > 3) {
+            addCloudEntity(
+              entities,
+              'record_collection',
+              recordKey,
+              findEntityGender('record_collection', recordKey, record.santriId),
+              payload
+            );
+          }
+        }
+        const pickup = fieldsFor(pickupFields);
+        if (Object.keys(pickup).length) {
+          addCloudEntity(
+            entities,
+            'record_pickup',
+            recordKey,
+            findEntityGender('record_pickup', recordKey, record.santriId),
+            { ...base, ...pickup }
+          );
+        }
+      });
+
+      Object.entries(sourceState.pickupDelegates || {}).forEach(([key, value]) => {
+        const asrama = key.split('__').slice(2).join('__');
+        const genders = new Set((sourceState.santri || [])
+          .filter(item => item.asrama === asrama)
+          .map(item => supabaseGender(item.gender))
+          .filter(Boolean));
+        addCloudEntity(
+          entities,
+          'pickup_delegate',
+          key,
+          genders.size === 1
+            ? Array.from(genders)[0]
+            : cloudSyncBaseline.get(cloudEntityId('pickup_delegate', key))?.gender || null,
+          { value }
+        );
+      });
+
+      (sourceState.lateQueue || []).forEach(item => {
+        addCloudEntity(
+          entities,
+          'late_queue',
+          item.id,
+          findEntityGender('late_queue', item.id, item.santriId),
+          item
+        );
+      });
+      (sourceState.mutations || []).forEach(item => {
+        addCloudEntity(
+          entities,
+          'mutations',
+          item.id,
+          findEntityGender('mutations', item.id, item.santriId),
+          item
+        );
+      });
+      (sourceState.beritaAcara || []).forEach(item => {
+        addCloudEntity(entities, 'berita_acara', item.id, null, item);
+      });
+
+      if (currentProfile) {
+        const officer = (sourceState.officers || []).find(item =>
+          item.authUserId === currentProfile.id
+        );
+        if (officer) {
+          const { id, authUserId, ...profileData } = officer;
+          addCloudEntity(entities, 'officer_profile', currentProfile.id, null, {
+            ...profileData,
+            darkMode: sourceState.darkMode
+          });
+        }
+      }
+
+      return entities;
+    }
+
+    async function uploadSharedLogoIfNeeded() {
+      if (!state.pondokLogo || !state.pondokLogo.startsWith('data:image/')) return;
+      const response = await fetch(state.pondokLogo);
+      if (!response.ok) throw new Error('Logo lokal tidak dapat dibaca untuk diunggah.');
+      const imageBlob = await response.blob();
+      const extension = imageBlob.type === 'image/png' ? 'png' : 'webp';
+      const path = `logos/pondok-${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
+      const { error } = await supabaseClient.storage
+        .from('laundry-pondok-branding')
+        .upload(path, imageBlob, {
+          cacheControl: '3600',
+          contentType: imageBlob.type || 'image/webp',
+          upsert: false
+        });
+      if (error) throw new Error(`Logo gagal diunggah ke Supabase Storage: ${error.message}`);
+      const { data } = supabaseClient.storage.from('laundry-pondok-branding').getPublicUrl(path);
+      if (!data?.publicUrl) throw new Error('Supabase tidak mengembalikan URL logo.');
+      state.pondokLogo = data.publicUrl;
+      saveLocalState();
+      renderBrandLogos();
+    }
+
+    async function fetchCloudEntities() {
+      const { data, error } = await supabaseClient
+        .from('laundry_app_data')
+        .select('entity_type, entity_key, gender, payload, updated_at, updated_by');
+      if (error) throw new Error(`Data cloud gagal dimuat: ${error.message}`);
+      return data || [];
+    }
+
+    function cloudRowsToMap(rows) {
+      return new Map(rows.map(row => [
+        cloudEntityId(row.entity_type, row.entity_key),
+        row
+      ]));
+    }
+
+    function getSyncMarker(rows) {
+      return rows.find(row =>
+        row.entity_type === CLOUD_SYNC_MARKER_TYPE &&
+        row.entity_key === CLOUD_SYNC_MARKER_KEY
+      );
+    }
+
+    function applyCloudEntities(rows) {
+      const nextState = structuredClone(SEED_STATE);
+      nextState.darkMode = state.darkMode;
+      nextState.printPage = state.printPage;
+      nextState.officers = structuredClone(SEED_STATE.officers);
+      nextState.santri = [];
+      const records = {};
+      const officersById = new Map();
+
+      rows.forEach(row => {
+        const payload = row.payload || {};
+        switch (row.entity_type) {
+          case 'app_settings':
+            if (row.entity_key === 'shared') nextState.pondokLogo = payload.pondokLogo || '';
+            break;
+          case 'schedule':
+            if (row.entity_key === 'shared' && Array.isArray(payload)) nextState.schedule = payload;
+            break;
+          case 'uniforms':
+            if (row.entity_key === 'shared') {
+              nextState.uniforms = payload.uniforms || nextState.uniforms;
+              nextState.optionalUniformItems = payload.optionalUniformItems || {};
+            }
+            break;
+          case 'asrama_list':
+            if (row.entity_key === 'shared' && Array.isArray(payload)) nextState.asramaList = payload;
+            break;
+          case 'santri':
+            nextState.santri.push(payload);
+            break;
+          case 'record_collection':
+          case 'record_pickup':
+          case 'record_late':
+            records[row.entity_key] = { ...(records[row.entity_key] || {}), ...payload };
+            break;
+          case 'pickup_delegate':
+            nextState.pickupDelegates[row.entity_key] = payload.value || '';
+            break;
+          case 'late_queue':
+            nextState.lateQueue.push(payload);
+            break;
+          case 'mutations':
+            nextState.mutations.push(payload);
+            break;
+          case 'berita_acara':
+            nextState.beritaAcara.push(payload);
+            break;
+          case 'officer_profile':
+            officersById.set(row.entity_key, payload);
+            break;
+        }
+      });
+
+      nextState.records = records;
+      nextState.santri.sort((left, right) => String(left.code || '').localeCompare(String(right.code || ''), 'id'));
+      nextState.lateQueue.sort((left, right) => (right.enteredLateAt || 0) - (left.enteredLateAt || 0));
+      nextState.mutations.sort((left, right) => String(right.id || '').localeCompare(String(left.id || '')));
+      nextState.beritaAcara.sort((left, right) => String(right.id || '').localeCompare(String(left.id || '')));
+      officersById.forEach((profileData, userId) => {
+        nextState.officers.push({
+          id: `auth-${userId}`,
+          authUserId: userId,
+          ...profileData
+        });
+        if (userId === currentProfile?.id && typeof profileData.darkMode === 'boolean') {
+          nextState.darkMode = profileData.darkMode;
+        }
+      });
+      const activeOfficer = nextState.officers.find(item =>
+        item.authUserId === currentProfile?.id
+      );
+      nextState.activeOfficer = activeOfficer?.name || currentProfile?.full_name || state.activeOfficer;
+      state = nextState;
+      saveLocalState();
+      renderBrandLogos();
+    }
+
+    function setCloudSyncStatus(message, stateName = 'neutral') {
+      const status = document.getElementById('cloudSyncStatus');
+      if (!status) return;
+      status.textContent = message;
+      status.className = `font-semibold ${
+        stateName === 'error' ? 'text-rose-200' :
+        stateName === 'pending' ? 'text-amber-200' :
+        stateName === 'success' ? 'text-emerald-100' :
+        'text-emerald-200'
+      }`;
+    }
+
+    function reportCloudSyncError(error) {
+      const message = error?.message || String(error);
+      const isConflict = message.includes('Konflik pada data') || message.includes('Konflik saat menghapus');
+      if (isConflict) {
+        cloudSyncBlocked = true;
+      }
+      setCloudSyncStatus(
+        isConflict ? 'Konflik: backup sebelum memuat ulang' : 'Belum tersinkron: periksa koneksi/izin',
+        'error'
+      );
+      if (!cloudErrorAlertShown) {
+        cloudErrorAlertShown = true;
+        const recovery = isConflict
+          ? '\n\nData lokal dipertahankan. Unduh backup sebelum memuat ulang atau keluar.'
+          : '';
+        alert(`Perubahan tersimpan di perangkat ini, tetapi belum tersinkron ke cloud.\n\n${message}${recovery}`);
+      }
+    }
+
+    async function writeCloudRows(rows) {
+      const timestamp = new Date().toISOString();
+      const preparedRows = rows.map(row => ({
+        ...row,
+        updated_by: currentProfile.id,
+        updated_at: timestamp
+      }));
+      const batchSize = 40;
+      for (let index = 0; index < preparedRows.length; index += batchSize) {
+        const batch = preparedRows.slice(index, index + batchSize);
+        const { error } = await supabaseClient
+          .from('laundry_app_data')
+          .upsert(batch, { onConflict: 'entity_type,entity_key' });
+        if (error) throw new Error(`Gagal menyimpan data cloud: ${error.message}`);
+      }
+      return preparedRows;
+    }
+
+    async function initializeCloudFromThisDevice(rows) {
+      if (currentProfile?.role !== 'admin') {
+        throw new Error('Hanya Admin Penegak yang dapat menginisialisasi data cloud.');
+      }
+      const localStateRaw = localStorage.getItem(STORAGE_KEY);
+      if (!localStateRaw) {
+        throw new Error('Data lokal perangkat sumber tidak ditemukan.');
+      }
+      const confirmed = window.confirm(
+        `Cloud belum memiliki data bersama. Unggah data dari perangkat ini sebagai data awal?\n\n` +
+        `Santri: ${state.santri.length}\n` +
+        `Catatan pengumpulan/pengambilan: ${Object.keys(state.records).length}\n` +
+        `Berita acara: ${state.beritaAcara.length}\n` +
+        `Logo: ${state.pondokLogo ? 'sudah ada' : 'belum ada'}\n\n` +
+        `Pastikan ini perangkat 1 yang berisi data terbaru.`
+      );
+      if (!confirmed) {
+        throw new Error('Inisialisasi dibatalkan. Masuk dari perangkat sumber data untuk mencoba lagi.');
+      }
+
+      await uploadSharedLogoIfNeeded();
+      const desiredEntities = buildCloudEntities();
+      const existingManagedRows = rows.filter(row => CLOUD_SYNC_MANAGED_TYPES.has(row.entity_type));
+      const staleRows = existingManagedRows.filter(row =>
+        !desiredEntities.has(cloudEntityId(row.entity_type, row.entity_key))
+      );
+      for (const row of staleRows) {
+        const { error } = await supabaseClient
+          .from('laundry_app_data')
+          .delete()
+          .eq('entity_type', row.entity_type)
+          .eq('entity_key', row.entity_key);
+        if (error) throw new Error(`Gagal membersihkan data cloud lama: ${error.message}`);
+      }
+      await writeCloudRows(Array.from(desiredEntities.values()));
+      const marker = {
+        entity_type: CLOUD_SYNC_MARKER_TYPE,
+        entity_key: CLOUD_SYNC_MARKER_KEY,
+        gender: null,
+        payload: { version: 1, initialized_at: new Date().toISOString() },
+        updated_by: currentProfile.id,
+        updated_at: new Date().toISOString()
+      };
+      const { error } = await supabaseClient
+        .from('laundry_app_data')
+        .upsert(marker, { onConflict: 'entity_type,entity_key' });
+      if (error) throw new Error(`Penanda sinkronisasi gagal disimpan: ${error.message}`);
+    }
+
+    async function loadCloudStateForUser(profile) {
+      cloudSyncReady = false;
+      cloudSyncBlocked = false;
+      cloudSyncRequested = false;
+      cloudSyncBaseline.clear();
+      currentProfile = profile;
+      setCloudSyncStatus('Memuat data cloud...', 'pending');
+      let rows = await fetchCloudEntities();
+      if (!getSyncMarker(rows)) {
+        await initializeCloudFromThisDevice(rows);
+        rows = await fetchCloudEntities();
+      }
+      if (!getSyncMarker(rows)) {
+        throw new Error('Data cloud belum selesai diinisialisasi. Minta Admin Penegak mencoba sinkronisasi lagi.');
+      }
+      cloudSyncBaseline = cloudRowsToMap(rows);
+      applyCloudEntities(rows);
+      cloudSyncReady = true;
+      cloudErrorAlertShown = false;
+      setCloudSyncStatus('Tersinkron ke cloud', 'success');
+      subscribeToCloudChanges();
+      if (!cloudRefreshListenersRegistered) {
+        window.addEventListener('focus', scheduleCloudRefresh);
+        window.addEventListener('online', runCloudSyncNow);
+        cloudRefreshListenersRegistered = true;
+      }
+    }
+
+    async function persistCloudChanges() {
+      if (!cloudSyncReady || !currentProfile) return true;
+      if (cloudSyncInProgress) {
+        cloudSyncRequested = true;
+        return false;
+      }
+      cloudSyncInProgress = true;
+      let success = false;
+      try {
+        setCloudSyncStatus('Menyinkronkan...', 'pending');
+        await uploadSharedLogoIfNeeded();
+        const desired = buildCloudEntities();
+        const changed = [];
+        const deleted = [];
+
+        for (const [id, entity] of desired) {
+          const previous = cloudSyncBaseline.get(id);
+          if (!previous ||
+            previous.gender !== entity.gender ||
+            JSON.stringify(previous.payload) !== JSON.stringify(entity.payload)) {
+            changed.push({ id, entity, previous });
+          }
+        }
+        for (const [id, previous] of cloudSyncBaseline) {
+          if (CLOUD_SYNC_MANAGED_TYPES.has(previous.entity_type) && !desired.has(id)) {
+            deleted.push({ id, previous });
+          }
+        }
+
+        for (const item of changed) {
+          const { data, error } = await supabaseClient
+            .from('laundry_app_data')
+            .select('updated_at')
+            .eq('entity_type', item.entity.entity_type)
+            .eq('entity_key', item.entity.entity_key)
+            .maybeSingle();
+          if (error) throw new Error(`Gagal memeriksa konflik sinkronisasi: ${error.message}`);
+          const remoteUpdatedAt = data?.updated_at || null;
+          const baselineUpdatedAt = item.previous?.updated_at || null;
+          if (remoteUpdatedAt !== baselineUpdatedAt) {
+            throw new Error(
+              `Konflik pada data "${item.entity.entity_type}/${item.entity.entity_key}". ` +
+              'Data cloud berubah dari perangkat lain.'
+            );
+          }
+          const [writtenRow] = await writeCloudRows([item.entity]);
+          cloudSyncBaseline.set(item.id, writtenRow);
+        }
+
+        for (const item of deleted) {
+          const { data, error } = await supabaseClient
+            .from('laundry_app_data')
+            .select('updated_at')
+            .eq('entity_type', item.previous.entity_type)
+            .eq('entity_key', item.previous.entity_key)
+            .maybeSingle();
+          if (error) throw new Error(`Gagal memeriksa penghapusan cloud: ${error.message}`);
+          if (data && data.updated_at !== item.previous.updated_at) {
+            throw new Error(`Konflik saat menghapus "${item.previous.entity_type}/${item.previous.entity_key}".`);
+          }
+          const { data: deletedRows, error: deleteError } = await supabaseClient
+            .from('laundry_app_data')
+            .delete()
+            .eq('entity_type', item.previous.entity_type)
+            .eq('entity_key', item.previous.entity_key)
+            .select('entity_type');
+          if (deleteError) throw new Error(`Gagal menghapus data cloud: ${deleteError.message}`);
+          if (!deletedRows?.length) {
+            const { data: remainingRow, error: verifyError } = await supabaseClient
+              .from('laundry_app_data')
+              .select('entity_type')
+              .eq('entity_type', item.previous.entity_type)
+              .eq('entity_key', item.previous.entity_key)
+              .maybeSingle();
+            if (verifyError) throw new Error(`Gagal memverifikasi penghapusan cloud: ${verifyError.message}`);
+            if (remainingRow) {
+              throw new Error(`Akun ini tidak memiliki izin untuk menghapus "${item.previous.entity_type}/${item.previous.entity_key}".`);
+            }
+          }
+          cloudSyncBaseline.delete(item.id);
+        }
+
+        const rows = await fetchCloudEntities();
+        cloudSyncBaseline = cloudRowsToMap(rows);
+        cloudErrorAlertShown = false;
+        setCloudSyncStatus(`Tersinkron ${new Date().toLocaleTimeString('id-ID')}`, 'success');
+        success = true;
+      } catch (error) {
+        reportCloudSyncError(error);
+      } finally {
+        cloudSyncInProgress = false;
+        if (cloudSyncRequested) {
+          cloudSyncRequested = false;
+          scheduleCloudSync();
+        }
+        if (cloudRefreshPending && !cloudSyncBlocked) {
+          cloudRefreshPending = false;
+          scheduleCloudRefresh();
+        } else if (cloudSyncBlocked) {
+          cloudRefreshPending = false;
+        }
+      }
+      return success;
+    }
+
+    function scheduleCloudSync() {
+      if (!cloudSyncReady || cloudSyncBlocked) return;
+      clearTimeout(cloudSyncTimer);
+      setCloudSyncStatus('Menunggu sinkronisasi...', 'pending');
+      cloudSyncTimer = setTimeout(() => {
+        cloudSyncTimer = null;
+        persistCloudChanges();
+      }, 500);
+    }
+
+    async function refreshCloudState() {
+      if (!cloudSyncReady) return;
+      if (cloudSyncBlocked) return;
+      if (cloudSyncInProgress || cloudSyncTimer) {
+        cloudRefreshPending = true;
+        return;
+      }
+      const rows = await fetchCloudEntities();
+      if (!getSyncMarker(rows)) {
+        throw new Error('Penanda data bersama tidak ditemukan di cloud.');
+      }
+      const remote = cloudRowsToMap(rows);
+      const changed = remote.size !== cloudSyncBaseline.size ||
+        Array.from(remote).some(([id, row]) =>
+          cloudSyncBaseline.get(id)?.updated_at !== row.updated_at
+        );
+      if (changed) {
+        cloudSyncBaseline = remote;
+        applyCloudEntities(rows);
+        renderAll();
+      }
+      setCloudSyncStatus(`Tersinkron ${new Date().toLocaleTimeString('id-ID')}`, 'success');
+    }
+
+    function scheduleCloudRefresh() {
+      if (!cloudSyncReady) return;
+      clearTimeout(cloudRefreshTimer);
+      cloudRefreshTimer = setTimeout(() => {
+        refreshCloudState().catch(reportCloudSyncError);
+      }, 400);
+    }
+
+    function subscribeToCloudChanges() {
+      if (cloudRealtimeChannel) {
+        supabaseClient.removeChannel(cloudRealtimeChannel);
+      }
+      cloudRealtimeChannel = supabaseClient
+        .channel('laundry-shared-state')
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'laundry_app_data'
+        }, scheduleCloudRefresh)
+        .subscribe(status => {
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            setCloudSyncStatus('Realtime terputus; gunakan tombol sinkronisasi', 'error');
+          }
+        });
+    }
+
+    async function runCloudSyncNow() {
+      runAutoEscalationCheck();
+      renderAll();
+      if (!cloudSyncReady) return;
+      if (cloudSyncBlocked) {
+        alert('Ada perubahan yang berbenturan dengan perangkat lain. Data lokal belum dibuang. Unduh backup lokal sebelum memuat ulang aplikasi.');
+        return;
+      }
+      clearTimeout(cloudSyncTimer);
+      cloudSyncTimer = null;
+      await persistCloudChanges();
+      await refreshCloudState().catch(reportCloudSyncError);
+    }
+
+    function saveState() {
+      saveLocalState();
+      scheduleCloudSync();
     }
 
     function getPrimaryOfficer() {
@@ -1152,8 +1755,8 @@
       } else {
         officer.authUserId = user.id;
         officer.email = email || officer.email;
-        officer.username = username || officer.username;
-        officer.name = name || officer.name;
+        officer.username = officer.username || username;
+        officer.name = officer.name || name;
         officer.gender = profile.allowed_gender === 'putri' ? 'Wanita' : 'Pria';
         officer.role = profile.role;
       }
@@ -1175,6 +1778,7 @@
         !['all', 'putra', 'putri'].includes(profile.allowed_gender)) {
         throw new Error('Role atau allowed_gender pada profil tidak valid.');
       }
+      await loadCloudStateForUser(profile);
       setAuthenticatedOfficer(user, profile);
       return profile;
     }
@@ -1436,10 +2040,25 @@
     });
 
     async function logoutOfficer() {
+      if (cloudSyncReady) {
+        clearTimeout(cloudSyncTimer);
+        cloudSyncTimer = null;
+        const synced = await persistCloudChanges();
+        if (!synced && !window.confirm('Ada perubahan yang belum tersinkron. Keluar tetap dilakukan?')) return;
+      }
       const { error } = await supabaseClient.auth.signOut();
       if (error) {
         alert(`Gagal keluar dari akun Supabase: ${error.message}`);
         return;
+      }
+      cloudSyncReady = false;
+      cloudSyncBaseline.clear();
+      clearTimeout(cloudSyncTimer);
+      cloudSyncTimer = null;
+      clearTimeout(cloudRefreshTimer);
+      if (cloudRealtimeChannel) {
+        await supabaseClient.removeChannel(cloudRealtimeChannel);
+        cloudRealtimeChannel = null;
       }
       state.activeOfficer = null;
       currentProfile = null;
@@ -2824,16 +3443,42 @@
     }
 
     // ==================== BERITA ACARA ====================
-    function handleBaPhoto(evt) {
+    async function handleBaPhoto(evt) {
       const file = evt.target.files[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        draftBaPhoto = e.target.result;
+      try {
+        const source = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error || new Error('Foto gagal dibaca.'));
+          reader.readAsDataURL(file);
+        });
+        draftBaPhoto = await new Promise((resolve, reject) => {
+          const image = new Image();
+          image.onload = () => {
+            const maxDimension = 1024;
+            const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+            canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+            const context = canvas.getContext('2d');
+            if (!context) {
+              reject(new Error('Browser tidak dapat memproses foto.'));
+              return;
+            }
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            const webp = canvas.toDataURL('image/webp', 0.8);
+            resolve(webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png'));
+          };
+          image.onerror = () => reject(new Error('File foto tidak dapat dibuka.'));
+          image.src = source;
+        });
         document.getElementById('baPhotoPreviewImg').src = draftBaPhoto;
         document.getElementById('baPhotoPreviewWrap').classList.remove('hidden');
-      };
-      reader.readAsDataURL(file);
+      } catch (error) {
+        evt.target.value = '';
+        alert(`Gagal memuat foto: ${error.message}`);
+      }
     }
 
     function updateBaNarrativePreview() {
@@ -3724,6 +4369,9 @@
       document.getElementById('profEmail').value = mainOff.email || '';
       draftProfPhoto = mainOff.photo || '';
       draftProfLogo = state.pondokLogo || '';
+      const logoInput = document.getElementById('profLogoFile');
+      logoInput.disabled = !hasActionPermission('profile.manage');
+      logoInput.title = logoInput.disabled ? 'Logo bersama hanya dapat diubah akun yang diberi izin oleh Admin Penegak.' : '';
 
       document.getElementById('profPhotoPreview').innerHTML = draftProfPhoto
         ? `<img src="${draftProfPhoto}" alt="Pas Foto" class="h-14 w-14 rounded-lg object-cover border" />`
@@ -3745,30 +4393,28 @@
           reader.readAsDataURL(file);
         });
         let imageData = source;
-        if (kind === 'logo') {
-          imageData = await new Promise((resolve, reject) => {
-            const image = new Image();
-            image.onload = () => {
-              const maxDimension = 512;
-              const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
-              const canvas = document.createElement('canvas');
-              canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-              canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-              const context = canvas.getContext('2d');
-              if (!context) {
-                reject(new Error('Browser tidak dapat memproses gambar logo.'));
-                return;
-              }
-              context.drawImage(image, 0, 0, canvas.width, canvas.height);
-              const webp = canvas.toDataURL('image/webp', 0.85);
-              resolve(webp.startsWith('data:image/webp')
-                ? webp
-                : canvas.toDataURL('image/png'));
-            };
-            image.onerror = () => reject(new Error('File logo tidak dapat dibuka sebagai gambar.'));
-            image.src = source;
-          });
-        }
+        imageData = await new Promise((resolve, reject) => {
+          const image = new Image();
+          image.onload = () => {
+            const maxDimension = kind === 'logo' ? 512 : 768;
+            const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+            canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+            const context = canvas.getContext('2d');
+            if (!context) {
+              reject(new Error('Browser tidak dapat memproses gambar.'));
+              return;
+            }
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            const webp = canvas.toDataURL('image/webp', 0.82);
+            resolve(webp.startsWith('data:image/webp')
+              ? webp
+              : canvas.toDataURL('image/png'));
+          };
+          image.onerror = () => reject(new Error('File gambar tidak dapat dibuka.'));
+          image.src = source;
+        });
 
         if (kind === 'photo') {
           draftProfPhoto = imageData;
@@ -3787,6 +4433,10 @@
       e.preventDefault();
       const pwd = document.getElementById('profConfirmPassword').value.trim();
       if (!await verifyCurrentOfficerPassword(pwd, 'Perubahan data petugas')) return;
+      if (draftProfLogo !== state.pondokLogo && !hasActionPermission('profile.manage')) {
+        alert('Perubahan logo hanya dapat dilakukan akun yang diberi izin oleh Admin Penegak.');
+        return;
+      }
 
       const mainOff = state.officers.find(o => o.name === state.activeOfficer) || getPrimaryOfficer();
       const oldName = mainOff.name;
@@ -3819,6 +4469,12 @@
       }
       syncLoginPrimaryIdentity();
       renderAll();
+      clearTimeout(cloudSyncTimer);
+      cloudSyncTimer = null;
+      if (!await persistCloudChanges()) {
+        alert('Profil/logo masih tersimpan di perangkat ini, tetapi belum tersinkron ke cloud. Periksa status sinkronisasi sebelum menggunakan perangkat lain.');
+        return;
+      }
       let saveMessage = 'Data petugas pribadi, username & logo Pondok Pesantren Dairi berhasil diperbarui.';
       try {
         await recordLaundryHistory('database', { operation: 'officer_profile_update' });
