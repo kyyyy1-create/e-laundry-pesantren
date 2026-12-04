@@ -123,10 +123,7 @@
             <option value="">Pilih akun tersimpan (opsional)</option>
           </select>
           <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <label class="inline-flex items-center gap-1.5 text-slate-600">
-              <input id="rememberLoginEmail" type="checkbox" class="accent-emerald-700" />
-              Ingat email di perangkat ini
-            </label>
+            <span class="text-slate-600">Email terakhir diingat otomatis di perangkat ini.</span>
             <button id="clearSavedLoginEmails" type="button" class="text-slate-500 underline hover:text-rose-700">Hapus email tersimpan</button>
           </div>
           <p class="mt-1 text-[11px] text-slate-500">Hanya email yang disimpan di browser ini; password tidak disimpan.</p>
@@ -172,6 +169,10 @@
           <span id="ontimeBadge" class="rounded-full bg-emerald-700 px-3 py-1 text-xs font-semibold text-emerald-100">
             Jam On-Time
           </span>
+          <button id="appModeAdminButton" type="button" onclick="openAppModeModal()"
+            class="hidden rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400">
+            OFF Aplikasi
+          </button>
           <button onclick="runCloudSyncNow()" title="Sinkronkan data bersama ke cloud"
             class="rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-medium hover:bg-emerald-700">
             Sinkronkan
@@ -199,6 +200,21 @@
         </div>
       </nav>
     </header>
+
+    <section id="appMaintenanceNotice" class="hidden mx-auto mt-4 w-full max-w-7xl px-4" role="status" aria-live="polite">
+      <div class="overflow-hidden rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-100 via-orange-50 to-rose-100 shadow-sm">
+        <div class="flex flex-wrap items-start gap-3 p-4 sm:p-5">
+          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-500 text-xl text-white">!</div>
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-extrabold uppercase tracking-wide text-amber-950">Web sedang dijeda oleh Admin</p>
+            <p id="appMaintenanceReason" class="mt-1 break-words text-sm font-semibold text-slate-800"></p>
+            <p id="appMaintenanceStarted" class="mt-1 text-xs text-slate-600"></p>
+            <p class="mt-2 text-xs text-slate-700">Data tidak dicatat atau dihitung selama masa jeda. Penghitungan dimulai kembali saat aplikasi ON.</p>
+          </div>
+          <span class="rounded-full bg-rose-700 px-3 py-1 text-xs font-bold text-white">OFF / READ-ONLY</span>
+        </div>
+      </div>
+    </section>
 
     <!-- KONTEN UTAMA -->
     <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 space-y-6">
@@ -318,6 +334,7 @@
           </div>
 
           <div id="collectMultiScheduleNotice" class="hidden rounded-xl bg-sky-50 border border-sky-200 px-3.5 py-2 text-xs text-sky-900"></div>
+          <div id="collectPausedDateNotice" class="hidden rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-950"></div>
 
           <div>
             <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -396,6 +413,7 @@
               <select id="pickupUniformType" class="hidden" aria-hidden="true" tabindex="-1"></select>
             </div>
           </div>
+          <div id="pickupPausedDateNotice" class="hidden rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-950"></div>
 
           <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
             <div class="mb-2 text-xs font-bold text-emerald-900">Pilih seragam untuk pengambilan:</div>
@@ -843,6 +861,22 @@
         </div>
 
         <div id="adminAccessPanel" class="hidden rounded-2xl bg-white p-5 shadow-sm border border-slate-200 space-y-4">
+          <section class="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3">
+            <div>
+              <h3 class="font-bold text-amber-950">Kontrol Operasional & Perlindungan Data</h3>
+              <p class="mt-1 text-xs text-amber-900">Matikan sementara aplikasi, reset data operasional, atau unduh/pulihkan backup cloud.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="openAppModeModal()" class="rounded-lg bg-amber-600 px-3 py-2 text-xs font-bold text-white hover:bg-amber-700">OFF / ON Aplikasi</button>
+              <button id="resetDataAdminButton" type="button" onclick="openResetDataModal()" class="rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-50">Reset Data Operasional</button>
+              <button type="button" onclick="downloadCloudBackup()" class="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800">Unduh Backup Lengkap</button>
+              <label id="cloudBackupImportLabel" class="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-100">
+                Impor Backup
+                <input id="cloudBackupImportFile" type="file" accept="application/json,.json" class="hidden" onchange="importCloudBackup(event)" />
+              </label>
+            </div>
+            <p id="maintenanceAdminStatus" class="text-xs text-slate-700" aria-live="polite"></p>
+          </section>
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 class="text-lg font-bold text-slate-900">Admin Penegak — Akun, Izin & History</h2>
@@ -881,6 +915,26 @@
     </div>
   </div>
 
+  <div id="maintenanceActionModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 p-4 no-print">
+    <div class="w-full max-w-xl rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+        <div>
+          <p class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Khusus Admin Penegak</p>
+          <h2 id="maintenanceActionTitle" class="mt-1 text-lg font-extrabold text-slate-900"></h2>
+        </div>
+        <button type="button" onclick="closeMaintenanceActionModal()" class="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700">Tutup</button>
+      </div>
+      <form id="maintenanceActionForm" class="mt-4 space-y-4" onsubmit="submitMaintenanceAction(event)">
+        <div id="maintenanceActionBody" class="space-y-3"></div>
+        <p id="maintenanceActionError" class="hidden rounded-lg bg-rose-50 p-3 text-xs font-semibold text-rose-800" role="alert"></p>
+        <div class="flex justify-end gap-2 border-t border-slate-200 pt-3">
+          <button type="button" onclick="closeMaintenanceActionModal()" class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700">Batal</button>
+          <button id="maintenanceActionSubmit" type="submit" class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800">Konfirmasi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     const SUPABASE_URL = 'https://ymhuczhjzqqudwiqpjqe.supabase.co';
     const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_nFQXGcCQkH5PqNvD52bf4w_ShUuSYu_';
@@ -889,6 +943,12 @@
     const STORAGE_KEY = 'LAUNDRY_PONDOK_DAIRI_V5_2026';
     const SAVED_LOGIN_EMAILS_KEY = 'LAUNDRY_SAVED_LOGIN_EMAILS_V1';
     const TODAY_STR = new Date().toISOString().slice(0, 10);
+    const OPERATIONAL_CLOUD_ENTITY_TYPES = new Set([
+      'santri', 'record_collection', 'record_pickup', 'record_late',
+      'pickup_delegate', 'late_queue', 'mutations', 'berita_acara'
+    ]);
+    const BACKUP_FORMAT = 'e-laundry-pondok-backup';
+    const BACKUP_VERSION = '1';
 
     const DEFAULT_SCHEDULE = [
       { dayIndex: 0, dayName: 'Minggu', pickup: 'Putih', delivery: 'Batik', groupDays: [0] },
@@ -956,6 +1016,19 @@
     let cloudRefreshListenersRegistered = false;
     let cloudErrorAlertShown = false;
     let cloudSyncBaseline = new Map();
+    let cloudStateSnapshot = null;
+    let appModeState = {
+      is_enabled: true,
+      off_reason: null,
+      off_started_at: null,
+      data_revision: null
+    };
+    let appModePausePeriods = [];
+    let appModeRefreshTimer = null;
+    let maintenanceAction = null;
+    let maintenanceTargetEnabled = null;
+    let pendingBackupRestore = null;
+    let appModePauseNoticeShown = false;
     const CLOUD_SYNC_MARKER_TYPE = 'sync_metadata';
     const CLOUD_SYNC_MARKER_KEY = 'shared_state_v1';
     const CLOUD_SYNC_MANAGED_TYPES = new Set([
@@ -981,6 +1054,11 @@
       ['profile.manage', 'Kelola izin akun'], ['backup.download', 'Unduh backup JSON'],
       ['history.view', 'Lihat history']
     ];
+    const APP_MUTATING_PERMISSIONS = new Set([
+      'collection.edit', 'pickup.edit', 'late.manage', 'schedule.manage',
+      'database.manage', 'database.mutation', 'database.import',
+      'berita_acara.manage', 'profile.manage'
+    ]);
 
     function loadState() {
       try {
@@ -1209,7 +1287,9 @@
       const response = await fetch(state.pondokLogo);
       if (!response.ok) throw new Error('Logo lokal tidak dapat dibaca untuk diunggah.');
       const imageBlob = await response.blob();
-      const extension = imageBlob.type === 'image/png' ? 'png' : 'webp';
+      const extension = imageBlob.type === 'image/png'
+        ? 'png'
+        : imageBlob.type === 'image/jpeg' ? 'jpg' : 'webp';
       const path = `logos/pondok-${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
       const { error } = await supabaseClient.storage
         .from('laundry-pondok-branding')
@@ -1229,9 +1309,149 @@
     async function fetchCloudEntities() {
       const { data, error } = await supabaseClient
         .from('laundry_app_data')
-        .select('entity_type, entity_key, gender, payload, updated_at, updated_by');
+        .select('entity_type, entity_key, gender, payload, app_revision, updated_at, updated_by');
       if (error) throw new Error(`Data cloud gagal dimuat: ${error.message}`);
       return data || [];
+    }
+
+    async function fetchAppModeData() {
+      const { data: mode, error: modeError } = await supabaseClient
+        .from('laundry_app_control')
+        .select('is_enabled, off_reason, off_started_at, data_revision')
+        .eq('singleton', true)
+        .maybeSingle();
+      if (modeError) throw new Error(`Status aplikasi gagal dimuat: ${modeError.message}`);
+      if (!mode) throw new Error('Status aplikasi belum disiapkan di Supabase. Jalankan skema terbaru.');
+      const { data: periods, error: periodsError } = await supabaseClient
+        .from('laundry_app_pause_periods')
+        .select('off_started_at, on_resumed_at, reason')
+        .order('off_started_at', { ascending: true });
+      if (periodsError) throw new Error(`Riwayat masa OFF gagal dimuat: ${periodsError.message}`);
+      return { mode, periods: periods || [] };
+    }
+
+    function renderAppModeNotice() {
+      const notice = document.getElementById('appMaintenanceNotice');
+      const reason = document.getElementById('appMaintenanceReason');
+      const started = document.getElementById('appMaintenanceStarted');
+      const adminButton = document.getElementById('appModeAdminButton');
+      const resetButton = document.getElementById('resetDataAdminButton');
+      const importInput = document.getElementById('cloudBackupImportFile');
+      const importLabel = document.getElementById('cloudBackupImportLabel');
+      const isEnabled = appModeState.is_enabled !== false;
+      if (notice) {
+        notice.classList.toggle('hidden', isEnabled);
+        if (!isEnabled) {
+          reason.textContent = appModeState.off_reason || 'Aplikasi sedang dijeda untuk sementara.';
+          const dateText = appModeState.off_started_at
+            ? new Date(appModeState.off_started_at).toLocaleString('id-ID')
+            : 'waktu tidak tersedia';
+          started.textContent = `Mulai dijeda: ${dateText}`;
+        }
+      }
+      if (adminButton) {
+        const isAdmin = currentProfile?.role === 'admin';
+        adminButton.classList.toggle('hidden', !isAdmin);
+        adminButton.textContent = isEnabled ? 'OFF Aplikasi' : 'ON Aplikasi';
+        adminButton.className = isEnabled
+          ? 'rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400'
+          : 'rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400';
+      }
+      if (resetButton) resetButton.disabled = !isEnabled;
+      if (importInput) importInput.disabled = !isEnabled;
+      if (importLabel) {
+        importLabel.classList.toggle('cursor-not-allowed', !isEnabled);
+        importLabel.classList.toggle('opacity-50', !isEnabled);
+        importLabel.setAttribute('aria-disabled', String(!isEnabled));
+      }
+    }
+
+    async function reloadCloudStateFromServer(statusMessage) {
+      const rows = await fetchCloudEntities();
+      if (!getSyncMarker(rows)) throw new Error('Penanda sinkronisasi data bersama tidak ditemukan di cloud.');
+      cloudSyncBaseline = cloudRowsToMap(rows);
+      cloudSyncBlocked = false;
+      cloudErrorAlertShown = false;
+      applyCloudEntities(rows);
+      setCloudSyncStatus(statusMessage, 'success');
+      renderAll();
+    }
+
+    async function refreshAppModeState() {
+      const previousEnabled = appModeState.is_enabled;
+      const previousRevision = appModeState.data_revision;
+      const { mode, periods } = await fetchAppModeData();
+      appModeState = mode;
+      appModePausePeriods = periods;
+      if (mode.is_enabled) appModePauseNoticeShown = false;
+      renderAppModeNotice();
+      if (previousRevision !== null &&
+        Number(previousRevision) !== Number(mode.data_revision)) {
+        await reloadCloudStateFromServer('Data cloud diperbarui setelah reset/pemulihan Admin');
+      } else if (previousEnabled && !mode.is_enabled) {
+        clearTimeout(cloudSyncTimer);
+        cloudSyncTimer = null;
+        await reloadCloudStateFromServer('Aplikasi OFF — data cloud dimuat dalam mode baca-saja');
+      } else {
+        renderAll();
+      }
+    }
+
+    function scheduleAppModeRefresh() {
+      clearTimeout(appModeRefreshTimer);
+      appModeRefreshTimer = setTimeout(() => {
+        refreshAppModeState().catch(error => {
+          setCloudSyncStatus(error.message, 'error');
+        });
+      }, 250);
+    }
+
+    function isDatePaused(dateStr) {
+      if (!dateStr) return false;
+      return appModePausePeriods.some(period => {
+        if (!period.off_started_at) return false;
+        const offAt = new Date(period.off_started_at);
+        const startDate = offAt.toISOString().slice(0, 10);
+        const resumedDate = period.on_resumed_at
+          ? new Date(period.on_resumed_at).toISOString().slice(0, 10)
+          : null;
+        return startDate && dateStr >= startDate && (!resumedDate || dateStr < resumedDate);
+      });
+    }
+
+    function getDateRangeBounds(mode, baseDateStr) {
+      const base = new Date((baseDateStr || TODAY_STR) + 'T00:00:00');
+      let start = new Date(base);
+      let end = new Date(base);
+      if (mode === 'mingguan') {
+        start.setDate(base.getDate() - base.getDay());
+        end = new Date(start);
+        end.setDate(start.getDate() + 6);
+      } else if (mode === 'bulanan') {
+        start = new Date(base.getFullYear(), base.getMonth(), 1);
+        end = new Date(base.getFullYear(), base.getMonth() + 1, 0);
+      }
+      return { start, end };
+    }
+
+    function hasOperationalDateInPeriod(mode, baseDateStr) {
+      const { start, end } = getDateRangeBounds(mode, baseDateStr);
+      for (const date = new Date(start); date <= end; date.setDate(date.getDate() + 1)) {
+        const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        if (!isDatePaused(dateKey)) return true;
+      }
+      return false;
+    }
+
+    function getPausedDurationSince(startTimestamp, nowTimestamp = Date.now()) {
+      const since = new Date(startTimestamp).getTime();
+      if (!Number.isFinite(since)) return 0;
+      return appModePausePeriods.reduce((total, period) => {
+        const offAt = new Date(period.off_started_at).getTime();
+        const onAt = period.on_resumed_at ? new Date(period.on_resumed_at).getTime() : nowTimestamp;
+        if (!Number.isFinite(offAt) || !Number.isFinite(onAt)) return total;
+        return total + Math.max(0, Math.min(nowTimestamp, onAt) - Math.max(since, offAt));
+      }, 0);
     }
 
     function cloudRowsToMap(rows) {
@@ -1321,6 +1541,7 @@
       );
       nextState.activeOfficer = activeOfficer?.name || currentProfile?.full_name || state.activeOfficer;
       state = nextState;
+      cloudStateSnapshot = structuredClone(nextState);
       saveLocalState();
       renderBrandLogos();
     }
@@ -1360,6 +1581,7 @@
       const timestamp = new Date().toISOString();
       const preparedRows = rows.map(row => ({
         ...row,
+        app_revision: Number(appModeState.data_revision || 1),
         updated_by: currentProfile.id,
         updated_at: timestamp
       }));
@@ -1469,6 +1691,10 @@
       }
       cloudSyncBaseline = cloudRowsToMap(rows);
       applyCloudEntities(rows);
+      const { mode, periods } = await fetchAppModeData();
+      appModeState = mode;
+      appModePausePeriods = periods;
+      renderAppModeNotice();
       cloudSyncReady = true;
       cloudErrorAlertShown = false;
       setCloudSyncStatus('Tersinkron ke cloud', 'success');
@@ -1490,9 +1716,16 @@
       let success = false;
       try {
         setCloudSyncStatus('Menyinkronkan...', 'pending');
-        await uploadSharedLogoIfNeeded();
         const desired = buildCloudEntities();
         const { changed, deleted } = getCloudEntityChanges(desired);
+        if (!appModeState.is_enabled) {
+          if (changed.length || deleted.length) {
+            throw new Error('Aplikasi sedang OFF. Perubahan data operasional tidak dapat disimpan.');
+          }
+          setCloudSyncStatus('Aplikasi OFF — data hanya dapat dilihat', 'neutral');
+          return true;
+        }
+        await uploadSharedLogoIfNeeded();
         const syncErrors = [];
 
         for (const item of changed) {
@@ -1564,6 +1797,7 @@
             `Sebagian data belum tersinkron (${syncErrors.length}):\n${syncErrors.join('\n')}`
           );
         }
+        cloudStateSnapshot = structuredClone(state);
         cloudErrorAlertShown = false;
         setCloudSyncStatus(`Tersinkron ${new Date().toLocaleTimeString('id-ID')}`, 'success');
         success = true;
@@ -1643,6 +1877,16 @@
           schema: 'public',
           table: 'laundry_app_data'
         }, scheduleCloudRefresh)
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'laundry_app_control'
+        }, scheduleAppModeRefresh)
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'laundry_app_pause_periods'
+        }, scheduleAppModeRefresh)
         .subscribe(status => {
           if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
             setCloudSyncStatus('Realtime terputus; gunakan tombol sinkronisasi', 'error');
@@ -1651,7 +1895,7 @@
     }
 
     async function runCloudSyncNow() {
-      runAutoEscalationCheck();
+      if (appModeState.is_enabled) runAutoEscalationCheck();
       renderAll();
       if (!cloudSyncReady) return;
       if (cloudSyncBlocked) {
@@ -1666,6 +1910,18 @@
     }
 
     function saveState() {
+      if (!appModeState.is_enabled) {
+        if (cloudStateSnapshot) {
+          state = structuredClone(cloudStateSnapshot);
+          saveLocalState();
+          renderAll();
+        }
+        if (!appModePauseNoticeShown) {
+          appModePauseNoticeShown = true;
+          alert('Aplikasi sedang OFF. Perubahan tidak disimpan selama masa jeda.');
+        }
+        return;
+      }
       saveLocalState();
       scheduleCloudSync();
     }
@@ -1840,6 +2096,7 @@
 
     function hasActionPermission(action, gender) {
       if (!currentProfile) return false;
+      if (!appModeState.is_enabled && APP_MUTATING_PERMISSIONS.has(action)) return false;
       if (currentProfile.role === 'admin') return true;
       if (currentProfile.permissions?.actions?.[action] !== true) return false;
       const actionMenu = {
@@ -1866,6 +2123,24 @@
     }
 
     function requireActionPermission(action, gender) {
+      if (!appModeState.is_enabled && APP_MUTATING_PERMISSIONS.has(action)) {
+        alert('Aplikasi sedang OFF. Data operasional hanya dapat dilihat sampai Admin menyalakan kembali aplikasi.');
+        return false;
+      }
+      const dateControlByAction = {
+        'collection.edit': 'collectDate',
+        'pickup.edit': 'pickupDate',
+        'late.manage': 'collectDate',
+        'database.mutation': 'moveEffectiveDate',
+        'berita_acara.manage': 'baDate'
+      };
+      const selectedDate = dateControlByAction[action]
+        ? document.getElementById(dateControlByAction[action])?.value
+        : null;
+      if (selectedDate && isDatePaused(selectedDate)) {
+        alert('Tanggal yang dipilih berada dalam masa OFF penuh dan tidak dapat diubah.');
+        return false;
+      }
       if (hasActionPermission(action, gender)) return true;
       const labels = {
         'collection.edit': 'mengubah data pengumpulan',
@@ -1915,6 +2190,13 @@
         control.classList.toggle('opacity-50', !allowed);
         control.classList.toggle('cursor-not-allowed', !allowed);
       });
+      document.querySelectorAll('#adminProfilesList [data-kind="field"], #adminProfilesList [data-kind="permission"]')
+        .forEach(control => {
+          control.disabled = !appModeState.is_enabled;
+          control.title = appModeState.is_enabled
+            ? ''
+            : 'Pengaturan akun dibekukan selama aplikasi OFF.';
+        });
     }
 
     async function recordLaundryHistory(action, details = {}, recordId = null) {
@@ -1972,13 +2254,18 @@
       const list = document.getElementById('savedLoginEmails');
       const select = document.getElementById('savedLoginEmailSelect');
       try {
-        const options = getSavedLoginEmails().map(email => {
+        const savedEmails = getSavedLoginEmails();
+        const options = savedEmails.map(email => {
           const option = document.createElement('option');
           option.value = email;
           return option;
         });
         list.replaceChildren(...options.map(option => option.cloneNode(true)));
         select.replaceChildren(new Option('Pilih akun tersimpan (opsional)', ''), ...options);
+        const emailInput = document.getElementById('loginEmailInput');
+        if (!emailInput.value && savedEmails.length) {
+          emailInput.value = savedEmails[savedEmails.length - 1];
+        }
       } catch (error) {
         list.replaceChildren();
         select.replaceChildren(new Option('Pilih akun tersimpan (opsional)', ''));
@@ -1998,32 +2285,15 @@
       }
     }
 
-    document.getElementById('loginEmailInput').addEventListener('input', event => {
-      try {
-        document.getElementById('rememberLoginEmail').checked =
-          getSavedLoginEmails().some(email => email.toLowerCase() === event.target.value.trim().toLowerCase());
-      } catch (error) {
-        alert(`Tidak dapat membaca email tersimpan: ${error.message}`);
-      }
-    });
-
     document.getElementById('savedLoginEmailSelect').addEventListener('change', event => {
       if (!event.target.value) return;
       document.getElementById('loginEmailInput').value = event.target.value;
-      document.getElementById('rememberLoginEmail').checked = true;
-    });
-
-    document.getElementById('rememberLoginEmail').addEventListener('change', event => {
-      if (!event.target.checked) {
-        updateSavedLoginEmail(document.getElementById('loginEmailInput').value, false);
-      }
     });
 
     document.getElementById('clearSavedLoginEmails').addEventListener('click', () => {
       try {
         localStorage.removeItem(SAVED_LOGIN_EMAILS_KEY);
         renderSavedLoginEmails();
-        document.getElementById('rememberLoginEmail').checked = false;
       } catch (error) {
         alert(`Email tersimpan tidak dapat dihapus: ${error.message}`);
       }
@@ -2083,8 +2353,10 @@
         document.getElementById('loginPasswordInput').value = '';
         try {
           await loadProfileForUser(data.user);
-          updateSavedLoginEmail(email, document.getElementById('rememberLoginEmail').checked);
-          await tryRecordLaundryHistory('login', { source: 'password_login' });
+          updateSavedLoginEmail(email, true);
+          if (appModeState.is_enabled) {
+            await tryRecordLaundryHistory('login', { source: 'password_login' });
+          }
           document.getElementById('loginError').classList.add('hidden');
           await showApp();
         } catch (profileError) {
@@ -2115,6 +2387,14 @@
       }
       cloudSyncReady = false;
       cloudSyncBaseline.clear();
+      cloudStateSnapshot = null;
+      appModeState = {
+        is_enabled: true,
+        off_reason: null,
+        off_started_at: null,
+        data_revision: null
+      };
+      appModePausePeriods = [];
       clearTimeout(cloudSyncTimer);
       cloudSyncTimer = null;
       clearTimeout(cloudRefreshTimer);
@@ -2125,7 +2405,8 @@
       state.activeOfficer = null;
       currentProfile = null;
       managedProfiles = [];
-      saveState();
+      renderAppModeNotice();
+      saveLocalState();
       document.getElementById('loginEmailInput').value = '';
       document.getElementById('loginPasswordInput').value = '';
       await initLogin();
@@ -2418,10 +2699,13 @@
     }
 
     function runAutoEscalationCheck() {
+      if (!appModeState.is_enabled) return;
       const now = Date.now();
       let changed = false;
       state.lateQueue.forEach(item => {
-        if (item.status === 'PENDING_REVIEW' && now >= item.deadlineAt) {
+        const effectiveDeadline = item.deadlineAt +
+          getPausedDurationSince(item.enteredLateAt, now);
+        if (item.status === 'PENDING_REVIEW' && now >= effectiveDeadline) {
           item.status = 'ABSEN';
           item.includeInLateRekap = false;
           item.reason = item.reason || 'Otomatis menjadi ABSEN karena melewati batas koreksi 14 hari.';
@@ -2793,6 +3077,13 @@
       document.getElementById('footerAsramaLabel').textContent = selectedCollectAsrama || '-';
 
       const dateStr = document.getElementById('collectDate').value || TODAY_STR;
+      const pausedDate = isDatePaused(dateStr) ||
+        (!appModeState.is_enabled && dateStr === TODAY_STR);
+      const pausedNotice = document.getElementById('collectPausedDateNotice');
+      pausedNotice.classList.toggle('hidden', !pausedDate);
+      pausedNotice.textContent = pausedDate
+        ? `Tanggal ${dateStr} termasuk masa OFF. Data tidak dihitung dan tidak dapat diubah.`
+        : '';
       renderUniformTypeButtons('collect');
       const uniformType = document.getElementById('collectUniformType').value;
       const search = document.getElementById('collectSearch').value.toLowerCase().trim();
@@ -2814,7 +3105,8 @@
         const rosterInfo = getCollectionRosterInfo(s, dateStr, uniformType, selectedCollectAsrama);
         const lateEntry = getLateQueueEntry(s.id, uniformType, dateStr);
         const isLateLocked = Boolean(lateEntry);
-        const canEditRoster = isCollectionEditable(s, dateStr, uniformType, selectedCollectAsrama);
+        const canEditRoster = !pausedDate &&
+          isCollectionEditable(s, dateStr, uniformType, selectedCollectAsrama);
         const items = state.uniforms[uniformType]?.[s.gender] || [];
         const rec = state.records[getRecordKey(dateStr, uniformType, s.id)] || {};
         const ownItems = Array.isArray(rec.collectedItems) ? rec.collectedItems : [];
@@ -2833,6 +3125,9 @@
           countNotCounted++;
         } else if (rosterInfo.isOutOfProgram) {
           statusCode = 'OUT_OF_PROGRAM';
+          countNotCounted++;
+        } else if (pausedDate) {
+          statusCode = 'PAUSED';
           countNotCounted++;
         } else {
           statusCode = evaluateCompletionStatus(uniformType, s.gender, combinedItems);
@@ -2853,7 +3148,8 @@
           UNCOLLECTED: `<span class="rounded-full bg-rose-100 px-2.5 py-1 text-xs font-semibold text-rose-700">Belum Kumpul</span>`,
           MOVED_OUT: `<span class="rounded-full bg-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700">Sudah pindah ke ${escapeHtml(s.asrama)}</span>`,
           TRANSFER_PERIOD: `<span class="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-800">Masa pindah</span>`,
-          OUT_OF_PROGRAM: `<span class="rounded-full bg-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700">${escapeHtml(s.status)}</span>`
+          OUT_OF_PROGRAM: `<span class="rounded-full bg-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700">${escapeHtml(s.status)}</span>`,
+          PAUSED: `<span class="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">Tidak dihitung (OFF)</span>`
         }[statusCode];
 
         return `
@@ -3106,6 +3402,13 @@
         : `<span class="text-xs text-slate-500">Asrama tidak ditemukan.</span>`;
 
       const dateStr = document.getElementById('pickupDate').value || TODAY_STR;
+      const pausedDate = isDatePaused(dateStr) ||
+        (!appModeState.is_enabled && dateStr === TODAY_STR);
+      const pausedNotice = document.getElementById('pickupPausedDateNotice');
+      pausedNotice.classList.toggle('hidden', !pausedDate);
+      pausedNotice.textContent = pausedDate
+        ? `Tanggal ${dateStr} termasuk masa OFF. Pengambilan tidak dihitung dan tidak dapat diubah.`
+        : '';
       renderUniformTypeButtons('pickup');
       const uniformType = document.getElementById('pickupUniformType').value;
       const search = document.getElementById('pickupSearch').value.toLowerCase().trim();
@@ -3126,8 +3429,9 @@
         const srcInfo = resolveCollectionSourceForPickup(dateStr, uniformType, s.id);
         const collectedItems = Array.isArray(srcInfo.rec.collectedItems) ? srcInfo.rec.collectedItems : [];
         const pickedItems = Array.isArray(srcInfo.rec.pickedItems) ? srcInfo.rec.pickedItems : [];
-        const hasCollected = !isNewBeforeJoin && collectedItems.length > 0;
-        const canEditPickup = isPickupEditable(s, dateStr, uniformType, selectedPickupAsrama, hasCollected);
+        const hasCollected = !pausedDate && !isNewBeforeJoin && collectedItems.length > 0;
+        const canEditPickup = !pausedDate &&
+          isPickupEditable(s, dateStr, uniformType, selectedPickupAsrama, hasCollected);
         return { s, isNewBeforeJoin, rosterInfo, srcInfo, collectedItems, pickedItems, hasCollected, canEditPickup };
       });
 
@@ -3139,7 +3443,9 @@
         const allPicked = hasCollected && collectedItems.every(it => pickedItems.includes(it));
         const diffDayLabel = hasCollected && srcInfo.sourceDate !== dateStr ? ` (Kumpul ${srcInfo.sourceDate})` : '';
         const pickupLockReason = getPickupLockReason(s, rosterInfo, hasCollected);
-        const pickupStatusBadge = isNewBeforeJoin
+        const pickupStatusBadge = pausedDate
+          ? `<span class="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-900">Tidak dihitung (OFF)</span>`
+          : isNewBeforeJoin
           ? `<span class="rounded-full bg-slate-200 px-2.5 py-1 font-semibold text-slate-700">Baru Ditambahkan</span>`
           : rosterInfo.movedOutOfSelected
             ? `<span class="rounded-full bg-slate-200 px-2.5 py-1 font-semibold text-slate-700">Sudah pindah ke ${escapeHtml(s.asrama)}${hasCollected ? ` • Kumpul (${collectedItems.length} item)` : ''}</span>`
@@ -3383,7 +3689,7 @@
 
     // ==================== MONITORING ASRAMA ====================
     function isRecordInPeriod(dateStr, mode, baseDateStr) {
-      if (!dateStr) return false;
+      if (!dateStr || isDatePaused(dateStr)) return false;
       const d = new Date(dateStr + 'T00:00:00');
       const b = new Date((baseDateStr || TODAY_STR) + 'T00:00:00');
       if (mode === 'harian') return dateStr === baseDateStr;
@@ -3399,6 +3705,7 @@
       const mode = document.getElementById('monPeriodMode').value;
       const baseDate = document.getElementById('monDateInput').value || TODAY_STR;
       const activeSantri = getActiveSantri();
+      const periodHasOperationalDate = hasOperationalDateInPeriod(mode, baseDate);
 
       const html = state.asramaList.map(asrama => {
         const santriInAsrama = activeSantri.filter(s => getSantriAsramaOnDate(s, baseDate) === asrama);
@@ -3407,7 +3714,7 @@
         santriInAsrama.forEach(s => {
           const recs = Object.values(state.records).filter(r => r.santriId === s.id && isRecordInPeriod(r.date, mode, baseDate));
           if (recs.length === 0) {
-            belumNgumpul++;
+            if (periodHasOperationalDate) belumNgumpul++;
           } else {
             recs.forEach(r => {
               const st = evaluateCompletionStatus(r.uniformType, s.gender, r.collectedItems || []);
@@ -3464,6 +3771,10 @@
     function showMonitoringStudents(asrama, category) {
       const mode = document.getElementById('monPeriodMode').value;
       const baseDate = document.getElementById('monDateInput').value || TODAY_STR;
+      if (!hasOperationalDateInPeriod(mode, baseDate)) {
+        alert('Tidak ada hari operasional pada periode yang dipilih karena seluruh periode tersebut aplikasi OFF.');
+        return;
+      }
       const santriInAsrama = getActiveSantri().filter(s => getSantriAsramaOnDate(s, baseDate) === asrama);
 
       const matched = [];
@@ -3670,7 +3981,8 @@
 
     async function printBeritaAcara() {
       if (!requireActionPermission('berita_acara.print')) return;
-      if (!await tryRecordLaundryHistory('berita_acara', { operation: 'print' })) return;
+      if (appModeState.is_enabled &&
+        !await tryRecordLaundryHistory('berita_acara', { operation: 'print' })) return;
       document.getElementById('printReportArea').classList.remove('active-print');
       document.getElementById('printBaArea').classList.add('active-print');
       window.print();
@@ -4281,6 +4593,18 @@
       renderReportPreview();
     }
 
+    function isDateInReportPeriod(dateStr, period) {
+      if (!dateStr || isDatePaused(dateStr)) return false;
+      const date = new Date(dateStr + 'T00:00:00');
+      const today = new Date(TODAY_STR + 'T00:00:00');
+      if (period === 'harian') return dateStr === TODAY_STR;
+      if (period === 'bulanan') {
+        return date.getFullYear() === today.getFullYear() &&
+          date.getMonth() === today.getMonth();
+      }
+      return date.getFullYear() === today.getFullYear();
+    }
+
     function renderReportPreview() {
       renderBrandLogos();
       const period = document.getElementById('reportPeriodFilter').value;
@@ -4290,35 +4614,20 @@
       document.getElementById('printMeta').textContent = `Periode: ${period.toUpperCase()} • Kertas: ${size} Portrait • Petugas: ${state.activeOfficer || '-'} • Tanggal: ${new Date().toLocaleDateString('id-ID')}`;
 
       const active = getActiveSantri();
-      const baseYear = new Date(TODAY_STR + 'T00:00:00').getFullYear();
-      const baseMonth = new Date(TODAY_STR + 'T00:00:00').getMonth();
-
       const colMap = new Map();
       const pickMap = new Map();
       const lateMap = new Map();
       const absenMap = new Map();
 
       Object.values(state.records).forEach(r => {
-        if (!r.date) return;
-        const d = new Date(r.date + 'T00:00:00');
-        let match = false;
-        if (period === 'harian') match = r.date === TODAY_STR;
-        else if (period === 'bulanan') match = d.getFullYear() === baseYear && d.getMonth() === baseMonth;
-        else match = d.getFullYear() === baseYear;
-        if (!match) return;
+        if (!isDateInReportPeriod(r.date, period)) return;
 
         if (r.collected) colMap.set(r.santriId, (colMap.get(r.santriId) || 0) + 1);
         if (r.pickedUp) pickMap.set(r.santriId, (pickMap.get(r.santriId) || 0) + 1);
       });
 
       state.lateQueue.forEach(x => {
-        if (!x.dueDate) return;
-        const d = new Date(x.dueDate + 'T00:00:00');
-        let match = false;
-        if (period === 'harian') match = x.dueDate === TODAY_STR;
-        else if (period === 'bulanan') match = d.getFullYear() === baseYear && d.getMonth() === baseMonth;
-        else match = d.getFullYear() === baseYear;
-        if (!match) return;
+        if (!isDateInReportPeriod(x.dueDate, period)) return;
 
         if (x.status === 'TERLAMBAT' || (x.status === 'TOLERANSI' && x.includeInLateRekap)) {
           lateMap.set(x.santriId, (lateMap.get(x.santriId) || 0) + 1);
@@ -4391,7 +4700,8 @@
 
     async function printRekapReport() {
       if (!requireActionPermission('laporan.print')) return;
-      if (!await tryRecordLaundryHistory('print_report', { report: 'rekapitulasi' })) return;
+      if (appModeState.is_enabled &&
+        !await tryRecordLaundryHistory('print_report', { report: 'rekapitulasi' })) return;
       document.getElementById('printBaArea').classList.remove('active-print');
       document.getElementById('printReportArea').classList.add('active-print');
       window.print();
@@ -4399,9 +4709,13 @@
 
     async function exportReportExcel() {
       if (!requireActionPermission('laporan.export')) return;
-      if (!await tryRecordLaundryHistory('print_report', { report: 'rekapitulasi', format: 'excel' })) return;
+      if (appModeState.is_enabled &&
+        !await tryRecordLaundryHistory('print_report', { report: 'rekapitulasi', format: 'excel' })) return;
+      const period = document.getElementById('reportPeriodFilter').value;
       const rows = getActiveSantri().map(s => {
-        const matchingRecs = Object.values(state.records).filter(r => r.santriId === s.id);
+        const matchingRecs = Object.values(state.records).filter(r =>
+          r.santriId === s.id && isDateInReportPeriod(r.date, period)
+        );
         return {
           Kode: s.code,
           Nama: s.name,
@@ -4493,6 +4807,10 @@
 
     document.getElementById('officerProfileForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!appModeState.is_enabled) {
+        alert('Aplikasi sedang OFF. Data petugas dan logo tidak dapat diubah sampai aplikasi ON kembali.');
+        return;
+      }
       const pwd = document.getElementById('profConfirmPassword').value.trim();
       if (!await verifyCurrentOfficerPassword(pwd, 'Perubahan data petugas')) return;
       if (draftProfLogo !== state.pondokLogo && !hasActionPermission('profile.manage')) {
@@ -4546,17 +4864,538 @@
       alert(saveMessage);
     });
 
-    async function downloadJsonBackup() {
+    const MAX_BACKUP_FILE_BYTES = 25 * 1024 * 1024;
+    const MAX_BACKUP_APP_ROWS = 10000;
+    const MAX_BACKUP_LEGACY_ROWS = 10000;
+    const MAX_BACKUP_PAUSE_ROWS = 10000;
+    const MAX_BACKUP_HISTORY_ROWS = 10000;
+    const BACKUP_ENTITY_TYPES = new Set([
+      'app_settings', 'schedule', 'uniforms', 'asrama_list', 'santri',
+      'record_collection', 'record_pickup', 'record_late', 'pickup_delegate',
+      'late_queue', 'mutations', 'berita_acara', 'officer_profile'
+    ]);
+
+    function setMaintenanceAdminStatus(message, isError = false) {
+      const status = document.getElementById('maintenanceAdminStatus');
+      if (!status) return;
+      status.textContent = message;
+      status.className = `text-xs ${isError ? 'font-semibold text-rose-700' : 'text-slate-700'}`;
+    }
+
+    async function blobToDataUrl(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error || new Error('Logo backup gagal dibaca.'));
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    async function embedCloudLogoInBackup(appRows) {
+      const settings = appRows.find(row =>
+        row.entity_type === 'app_settings' && row.entity_key === 'shared'
+      );
+      const logo = settings?.payload?.pondokLogo;
+      if (typeof logo !== 'string' || !logo || logo.startsWith('data:image/')) return;
+      const logoUrl = new URL(logo);
+      if (logoUrl.origin !== new URL(SUPABASE_URL).origin) {
+        throw new Error('Logo cloud tidak berasal dari project Supabase ini; backup dihentikan demi keamanan.');
+      }
+      const response = await fetch(logoUrl);
+      if (!response.ok) throw new Error(`Logo cloud gagal diambil untuk backup (HTTP ${response.status}).`);
+      const imageBlob = await response.blob();
+      if (imageBlob.size > 10 * 1024 * 1024) {
+        throw new Error('Ukuran logo cloud melebihi batas 10 MB.');
+      }
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(imageBlob.type)) {
+        throw new Error('Format gambar logo cloud tidak didukung untuk backup.');
+      }
+      settings.payload = { ...settings.payload, pondokLogo: await blobToDataUrl(imageBlob) };
+    }
+
+    async function uploadEmbeddedBackupLogo(backupData) {
+      const settings = backupData.app_data.find(row =>
+        row.entity_type === 'app_settings' && row.entity_key === 'shared'
+      );
+      const logo = settings?.payload?.pondokLogo;
+      if (typeof logo !== 'string' || !logo || !logo.startsWith('data:image/')) return null;
+      const imageResponse = await fetch(logo);
+      if (!imageResponse.ok) throw new Error('Logo di dalam backup tidak dapat dibaca.');
+      const imageBlob = await imageResponse.blob();
+      if (imageBlob.size > 10 * 1024 * 1024) {
+        throw new Error('Ukuran logo di dalam backup melebihi batas 10 MB.');
+      }
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(imageBlob.type)) {
+        throw new Error('Format gambar logo di dalam backup tidak didukung.');
+      }
+      const extension = imageBlob.type === 'image/png' ? 'png' : 'webp';
+      const path = `logos/restore-${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
+      const { error } = await supabaseClient.storage
+        .from('laundry-pondok-branding')
+        .upload(path, imageBlob, {
+          cacheControl: '3600',
+          contentType: imageBlob.type || 'image/webp',
+          upsert: false
+        });
+      if (error) throw new Error(`Logo backup gagal diunggah: ${error.message}`);
+      const { data } = supabaseClient.storage.from('laundry-pondok-branding').getPublicUrl(path);
+      if (!data?.publicUrl) {
+      const { error: cleanupError } = await supabaseClient.storage
+        .from('laundry-pondok-branding')
+        .remove([path]);
+      if (cleanupError) {
+        throw new Error(`URL logo hasil pemulihan tidak tersedia dan file sementara gagal dibersihkan: ${cleanupError.message}`);
+      }
+      throw new Error('URL logo hasil pemulihan tidak tersedia.');
+      }
+      settings.payload = { ...settings.payload, pondokLogo: data.publicUrl };
+      return path;
+    }
+
+    function openMaintenanceActionModal(action, backup = null) {
+      if (currentProfile?.role !== 'admin') {
+        alert('Fitur ini hanya tersedia untuk Admin Penegak.');
+        return;
+      }
+      if (!appModeState.is_enabled && ['reset', 'restore'].includes(action)) {
+        alert('Nyalakan aplikasi terlebih dahulu untuk mereset atau memulihkan data.');
+        return;
+      }
+      maintenanceAction = action;
+      maintenanceTargetEnabled = action === 'mode' ? !appModeState.is_enabled : null;
+      pendingBackupRestore = action === 'restore' ? backup : null;
+      const title = document.getElementById('maintenanceActionTitle');
+      const body = document.getElementById('maintenanceActionBody');
+      const submit = document.getElementById('maintenanceActionSubmit');
+      const labelClass = 'block text-xs font-semibold text-slate-700';
+      const passwordFields = `
+        <label class="${labelClass}">Kata sandi akun Admin
+          <input id="maintenancePassword" type="password" autocomplete="current-password" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </label>
+        <label class="${labelClass}">Ulangi kata sandi
+          <input id="maintenancePasswordConfirm" type="password" autocomplete="current-password" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </label>
+      `;
+      let bodyContent = '';
+      if (action === 'mode') {
+        const turningOff = maintenanceTargetEnabled === false;
+        title.textContent = turningOff ? 'Matikan aplikasi sementara' : 'Nyalakan kembali aplikasi';
+        bodyContent = `
+          <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+            ${turningOff
+              ? 'Selama OFF, semua akun hanya dapat melihat data. Data operasional tidak dapat diubah atau dihitung. Periode OFF dicatat dan waktu keterlambatan dijeda.'
+              : 'Aplikasi kembali menerima data setelah ON. Masa OFF tidak ditambahkan ke perhitungan keterlambatan.'}
+          </div>
+          ${turningOff ? `<label class="${labelClass}">Alasan aplikasi dimatikan
+            <textarea id="maintenanceOffReason" required minlength="5" maxlength="500" rows="3" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="Contoh: Santri sedang libur semester"></textarea>
+          </label>` : ''}
+          ${passwordFields}
+          <label class="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+            <input id="maintenanceConsequence" type="checkbox" required class="mt-0.5" />
+            <span>Saya memahami konsekuensi ${turningOff ? 'mematikan' : 'menyalakan'} aplikasi dan memastikan tindakan ini memang diperlukan.</span>
+          </label>
+        `;
+        submit.textContent = turningOff ? 'Matikan Aplikasi' : 'Nyalakan Aplikasi';
+        submit.className = turningOff
+          ? 'rounded-lg bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700'
+          : 'rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800';
+      } else if (action === 'reset') {
+        title.textContent = 'Reset data operasional';
+        bodyContent = `
+          <div class="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-950">
+            Data santri, pengumpulan, pengambilan, keterlambatan, mutasi, dan berita acara akan dihapus dari cloud dan perangkat yang tersinkron.
+            Akun, izin, logo, jadwal, seragam, asrama, serta riwayat Admin tetap dipertahankan.
+          </div>
+          <label class="${labelClass}">Status backup sebelum reset
+            <select id="maintenanceBackupStatus" required class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+              <option value="">Pilih status backup</option>
+              <option value="done">Saya sudah mengunduh dan menyimpan backup</option>
+              <option value="none">Saya belum membuat backup</option>
+            </select>
+          </label>
+          ${passwordFields}
+          <label class="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+            <input id="maintenanceConsequence" type="checkbox" required class="mt-0.5" />
+            <span>Saya sudah membaca daftar data yang dihapus dan dipertahankan, serta memahami bahwa reset tidak dapat dibatalkan tanpa backup.</span>
+          </label>
+        `;
+        submit.textContent = 'Reset Data Operasional';
+        submit.className = 'rounded-lg bg-rose-700 px-4 py-2 text-xs font-bold text-white hover:bg-rose-800';
+      } else if (action === 'restore' && backup) {
+        title.textContent = 'Pulihkan backup cloud';
+        bodyContent = `
+          <div class="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
+            Backup ${escapeHtml(backup.fileName || 'JSON')} berisi ${backup.app_data.length} baris data aplikasi, ${backup.legacy_records.length} catatan lama, ${backup.pause_periods.length} masa OFF, dan ${backup.history.length} aktivitas.
+            Pemulihan hanya berhasil jika seluruh data operasional cloud kosong. Akun, kata sandi, dan izin tidak diimpor.
+          </div>
+          ${passwordFields}
+          <label class="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+            <input id="maintenanceConsequence" type="checkbox" required class="mt-0.5" />
+            <span>Saya memahami backup akan memulihkan data aplikasi dan dapat mengganti pengaturan/logo yang ada.</span>
+          </label>
+        `;
+        submit.textContent = 'Pulihkan Backup';
+        submit.className = 'rounded-lg bg-sky-700 px-4 py-2 text-xs font-bold text-white hover:bg-sky-800';
+      } else {
+        return;
+      }
+      body.innerHTML = bodyContent;
+      document.getElementById('maintenanceActionError').classList.add('hidden');
+      document.getElementById('maintenanceActionModal').classList.remove('hidden');
+    }
+
+    function openAppModeModal() {
+      openMaintenanceActionModal('mode');
+    }
+
+    function openResetDataModal() {
+      openMaintenanceActionModal('reset');
+    }
+
+    function closeMaintenanceActionModal() {
+      document.getElementById('maintenanceActionModal').classList.add('hidden');
+      document.getElementById('maintenanceActionForm').reset();
+      maintenanceAction = null;
+      maintenanceTargetEnabled = null;
+      pendingBackupRestore = null;
+    }
+
+    async function ensureNoPendingCloudChanges() {
+      if (cloudSyncInProgress) {
+        throw new Error('Sinkronisasi sedang berjalan. Tunggu sampai selesai lalu ulangi.');
+      }
+      if (cloudSyncBlocked) {
+        throw new Error('Ada konflik sinkronisasi. Selesaikan konflik dan muat ulang data sebelum tindakan ini.');
+      }
+      clearTimeout(cloudSyncTimer);
+      cloudSyncTimer = null;
+      const pending = getCloudEntityChanges();
+      if (pending.changed.length || pending.deleted.length) {
+        throw new Error('Ada perubahan lokal yang belum tersinkron. Sinkronkan atau muat ulang data sebelum tindakan ini.');
+      }
+    }
+
+    async function submitMaintenanceAction(event) {
+      event.preventDefault();
+      const errorBox = document.getElementById('maintenanceActionError');
+      const submit = document.getElementById('maintenanceActionSubmit');
+      let actionApplied = false;
+      errorBox.classList.add('hidden');
+      submit.disabled = true;
+      submit.textContent = 'Memproses...';
+      try {
+        if (currentProfile?.role !== 'admin') throw new Error('Sesi Admin Penegak tidak ditemukan.');
+        const password = document.getElementById('maintenancePassword').value;
+        const passwordConfirm = document.getElementById('maintenancePasswordConfirm').value;
+        if (!password || password !== passwordConfirm) {
+          throw new Error('Kata sandi wajib diisi dan kedua kolom harus sama.');
+        }
+        if (!document.getElementById('maintenanceConsequence').checked) {
+          throw new Error('Centang persetujuan konsekuensi sebelum melanjutkan.');
+        }
+        const { data: authData, error: authError } = await supabaseClient.auth.signInWithPassword({
+          email: currentProfile.email,
+          password
+        });
+        if (authError) throw new Error(`Verifikasi kata sandi gagal: ${authError.message}`);
+        if (authData.user?.id !== currentProfile.id) {
+          throw new Error('Akun yang diverifikasi bukan Admin Penegak yang sedang aktif.');
+        }
+
+        if (maintenanceAction === 'mode') {
+          const reason = maintenanceTargetEnabled
+            ? null
+            : document.getElementById('maintenanceOffReason').value.trim();
+          if (!maintenanceTargetEnabled && reason.length < 5) {
+            throw new Error('Alasan OFF minimal 5 karakter.');
+          }
+          const { error } = await supabaseClient.rpc('set_laundry_app_mode', {
+            p_enabled: maintenanceTargetEnabled,
+            p_reason: reason
+          });
+          if (error) throw new Error(`Status aplikasi gagal diubah: ${error.message}`);
+          actionApplied = true;
+          appModePauseNoticeShown = false;
+          await refreshAppModeState();
+          setMaintenanceAdminStatus(maintenanceTargetEnabled
+            ? 'Aplikasi berhasil dinyalakan kembali.'
+            : 'Aplikasi berhasil dimatikan. Alasan OFF terlihat oleh semua akun.');
+        } else if (maintenanceAction === 'reset') {
+          await ensureNoPendingCloudChanges();
+          const backupStatus = document.getElementById('maintenanceBackupStatus').value;
+          if (!backupStatus) throw new Error('Pilih status backup sebelum reset.');
+          if (backupStatus === 'none' && !window.confirm(
+            'Anda memilih belum membuat backup. Data operasional yang dihapus tidak dapat dipulihkan tanpa backup. Tetap lanjut reset?'
+          )) {
+            throw new Error('Reset dibatalkan karena backup belum dibuat.');
+          }
+          const { error } = await supabaseClient.rpc('reset_laundry_operational_data');
+          if (error) throw new Error(`Reset data gagal: ${error.message}`);
+          actionApplied = true;
+          await refreshAppModeState();
+          setMaintenanceAdminStatus('Reset selesai. Data yang disepakati telah dihapus dari cloud dan dimuat ulang.');
+        } else if (maintenanceAction === 'restore' && pendingBackupRestore) {
+          await ensureNoPendingCloudChanges();
+          const logoPath = await uploadEmbeddedBackupLogo(pendingBackupRestore.data);
+          const { error } = await supabaseClient.rpc('restore_laundry_app_backup', {
+            p_backup: pendingBackupRestore.data
+          });
+          if (error) {
+            if (logoPath) {
+              const { error: cleanupError } = await supabaseClient.storage
+                .from('laundry-pondok-branding')
+                .remove([logoPath]);
+              if (cleanupError) {
+                throw new Error(`Pemulihan backup gagal: ${error.message}. Logo sementara juga gagal dibersihkan: ${cleanupError.message}`);
+              }
+            }
+            throw new Error(`Pemulihan backup gagal: ${error.message}`);
+          }
+          actionApplied = true;
+          await refreshAppModeState();
+          setMaintenanceAdminStatus('Backup berhasil dipulihkan ke cloud dan dimuat ulang.');
+        } else {
+          throw new Error('Aksi Admin tidak dikenali.');
+        }
+        closeMaintenanceActionModal();
+      } catch (error) {
+        if (actionApplied) {
+          closeMaintenanceActionModal();
+          setMaintenanceAdminStatus(
+            `Tindakan sudah berhasil di cloud, tetapi pemuatan ulang gagal: ${error.message || String(error)}`,
+            true
+          );
+        } else {
+          errorBox.textContent = error.message || String(error);
+          errorBox.classList.remove('hidden');
+        }
+      } finally {
+        const passwordInput = document.getElementById('maintenancePassword');
+        const passwordConfirmInput = document.getElementById('maintenancePasswordConfirm');
+        if (passwordInput) passwordInput.value = '';
+        if (passwordConfirmInput) passwordConfirmInput.value = '';
+        submit.disabled = false;
+        if (maintenanceAction === 'mode') {
+          submit.textContent = maintenanceTargetEnabled ? 'Nyalakan Aplikasi' : 'Matikan Aplikasi';
+        } else if (maintenanceAction === 'reset') {
+          submit.textContent = 'Reset Data Operasional';
+        } else {
+          submit.textContent = 'Pulihkan Backup';
+        }
+      }
+    }
+
+    async function downloadCloudBackup() {
       if (!requireActionPermission('backup.download', 'all') ||
         !requireActionPermission('database.export', 'all')) return;
-      if (!await tryRecordLaundryHistory('database', { operation: 'json_backup_export' })) return;
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `backup-laundry-dairi-${TODAY_STR}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const status = document.getElementById('maintenanceAdminStatus');
+      setMaintenanceAdminStatus('Membaca seluruh data aplikasi dan riwayat dari cloud...');
+      try {
+        if (cloudSyncInProgress) {
+          throw new Error('Sinkronisasi sedang berjalan. Tunggu sampai selesai sebelum membuat backup.');
+        }
+        const pending = cloudSyncReady ? getCloudEntityChanges() : { changed: [], deleted: [] };
+        const hasLocalPendingChanges = pending.changed.length > 0 || pending.deleted.length > 0;
+        if (appModeState.is_enabled &&
+          !await tryRecordLaundryHistory('database', { operation: 'json_backup_export' })) return;
+        const pageSize = 500;
+        const appRows = [];
+        for (let offset = 0; ; offset += pageSize) {
+          const { data, error } = await supabaseClient
+            .from('laundry_app_data')
+            .select('entity_type, entity_key, gender, payload')
+            .order('entity_type', { ascending: true })
+            .order('entity_key', { ascending: true })
+            .range(offset, offset + pageSize - 1);
+          if (error) throw new Error(`Data cloud gagal dibaca: ${error.message}`);
+          appRows.push(...(data || []).filter(row => row.entity_type !== CLOUD_SYNC_MARKER_TYPE));
+          if (appRows.length > MAX_BACKUP_APP_ROWS) {
+            throw new Error('Jumlah baris data melebihi batas backup yang didukung.');
+          }
+          if (!data || data.length < pageSize) break;
+        }
+        const history = [];
+        for (let offset = 0; ; offset += pageSize) {
+          const { data, error } = await supabaseClient
+            .from('laundry_history')
+            .select('id, created_at, record_id, action, actor_email, actor_id, details')
+            .order('created_at', { ascending: true })
+            .order('id', { ascending: true })
+            .range(offset, offset + pageSize - 1);
+          if (error) throw new Error(`Riwayat cloud gagal dibaca: ${error.message}`);
+          history.push(...(data || []));
+          if (history.length > MAX_BACKUP_HISTORY_ROWS) {
+            throw new Error('Jumlah riwayat melebihi batas backup yang didukung.');
+          }
+          if (!data || data.length < pageSize) break;
+        }
+        const legacyRecords = [];
+        for (let offset = 0; ; offset += pageSize) {
+          const { data, error } = await supabaseClient
+            .from('laundry_records')
+            .select('record_key, record_date, record_type, uniform_type, santri_id, santri_name, gender, asrama, payload, created_at, updated_at')
+            .order('record_date', { ascending: true })
+            .order('record_key', { ascending: true })
+            .range(offset, offset + pageSize - 1);
+          if (error) throw new Error(`Catatan lama cloud gagal dibaca: ${error.message}`);
+          legacyRecords.push(...(data || []));
+          if (legacyRecords.length > MAX_BACKUP_LEGACY_ROWS) {
+            throw new Error('Jumlah catatan lama melebihi batas backup yang didukung.');
+          }
+          if (!data || data.length < pageSize) break;
+        }
+        const pausePeriods = [];
+        for (let offset = 0; ; offset += pageSize) {
+          const { data, error } = await supabaseClient
+            .from('laundry_app_pause_periods')
+            .select('id, off_started_at, on_resumed_at, reason, turned_off_by, turned_on_by')
+            .order('off_started_at', { ascending: true })
+            .order('id', { ascending: true })
+            .range(offset, offset + pageSize - 1);
+          if (error) throw new Error(`Riwayat masa OFF gagal dibaca: ${error.message}`);
+          pausePeriods.push(...(data || []));
+          if (pausePeriods.length > MAX_BACKUP_PAUSE_ROWS) {
+            throw new Error('Jumlah riwayat masa OFF melebihi batas backup yang didukung.');
+          }
+          if (!data || data.length < pageSize) break;
+        }
+        await embedCloudLogoInBackup(appRows);
+        const backup = {
+          format: BACKUP_FORMAT,
+          version: BACKUP_VERSION,
+          created_at: new Date().toISOString(),
+          app_data: appRows,
+          legacy_records: legacyRecords,
+          pause_periods: pausePeriods,
+          history
+        };
+        const json = JSON.stringify(backup, null, 2);
+        const blob = new Blob([json], { type: 'application/json' });
+        if (blob.size > MAX_BACKUP_FILE_BYTES) {
+          throw new Error('Backup melebihi batas ukuran file 25 MB.');
+        }
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `backup-laundry-dairi-${TODAY_STR}.json`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        const localNotice = hasLocalPendingChanges
+          ? ' Perubahan lokal yang belum tersinkron tidak termasuk.'
+          : '';
+        status.textContent = appModeState.is_enabled
+          ? `Backup cloud berhasil diunduh (${appRows.length} baris data, ${legacyRecords.length} catatan lama, ${pausePeriods.length} masa OFF, ${history.length} aktivitas).${localNotice}`
+          : `Backup cloud berhasil diunduh saat aplikasi OFF (${appRows.length} baris data, ${legacyRecords.length} catatan lama, ${pausePeriods.length} masa OFF, ${history.length} aktivitas).${localNotice}`;
+      } catch (error) {
+        setMaintenanceAdminStatus(error.message || String(error), true);
+      }
+    }
+
+    async function importCloudBackup(event) {
+      const input = event.currentTarget;
+      const file = input.files?.[0];
+      input.value = '';
+      if (!file) return;
+      if (!requireActionPermission('backup.download', 'all')) return;
+      if (!appModeState.is_enabled) {
+        setMaintenanceAdminStatus('Nyalakan aplikasi terlebih dahulu untuk memulihkan backup.', true);
+        return;
+      }
+      if (file.size > MAX_BACKUP_FILE_BYTES) {
+        setMaintenanceAdminStatus('File backup melebihi batas ukuran 25 MB.', true);
+        return;
+      }
+      try {
+        const data = JSON.parse(await file.text());
+        if (!data || data.format !== BACKUP_FORMAT || data.version !== BACKUP_VERSION ||
+          !Array.isArray(data.app_data) || !Array.isArray(data.legacy_records) ||
+          !Array.isArray(data.pause_periods) || !Array.isArray(data.history)) {
+          throw new Error('Format file bukan backup E-Laundry yang didukung atau datanya tidak lengkap.');
+        }
+        if (data.app_data.length > MAX_BACKUP_APP_ROWS ||
+          data.legacy_records.length > MAX_BACKUP_LEGACY_ROWS ||
+          data.pause_periods.length > MAX_BACKUP_PAUSE_ROWS ||
+          data.history.length > MAX_BACKUP_HISTORY_ROWS) {
+          throw new Error('Jumlah data dalam backup melebihi batas yang didukung.');
+        }
+        const seenKeys = new Set();
+        for (const row of data.app_data) {
+          if (!row || typeof row !== 'object' ||
+            !BACKUP_ENTITY_TYPES.has(row.entity_type) ||
+            typeof row.entity_key !== 'string' || !row.entity_key ||
+            !row.payload || typeof row.payload !== 'object' ||
+            (row.gender !== null && row.gender !== undefined &&
+              !['putra', 'putri'].includes(row.gender))) {
+            throw new Error('Backup berisi baris data yang tidak valid atau jenis data terlarang.');
+          }
+          const rowKey = `${row.entity_type}:${row.entity_key}`;
+          if (seenKeys.has(rowKey)) throw new Error('Backup berisi kunci data ganda.');
+          seenKeys.add(rowKey);
+          if (row.entity_type === 'app_settings' && row.entity_key === 'shared') {
+            const logo = row.payload.pondokLogo;
+            if (logo && typeof logo !== 'string') {
+              throw new Error('Logo dalam backup tidak valid.');
+            }
+            if (logo?.startsWith('data:') &&
+              !/^data:image\/(?:png|jpeg|webp);base64,/i.test(logo)) {
+              throw new Error('Format gambar logo dalam backup tidak didukung.');
+            }
+            if (logo && !logo.startsWith('data:')) {
+              const logoUrl = new URL(logo);
+              if (logoUrl.origin !== new URL(SUPABASE_URL).origin) {
+                throw new Error('Logo dalam backup harus berasal dari project Supabase ini atau disertakan sebagai gambar.');
+              }
+            }
+          }
+        }
+        const legacyKeys = new Set();
+        for (const row of data.legacy_records) {
+          if (!row || typeof row !== 'object' ||
+            typeof row.record_key !== 'string' || !row.record_key ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(row.record_date) ||
+            !['collection', 'pickup', 'late'].includes(row.record_type) ||
+            typeof row.santri_name !== 'string' || !row.santri_name ||
+            !['putra', 'putri'].includes(row.gender) ||
+            !row.payload || typeof row.payload !== 'object' || Array.isArray(row.payload)) {
+            throw new Error('Backup berisi catatan lama yang tidak valid.');
+          }
+          if (legacyKeys.has(row.record_key)) {
+            throw new Error('Backup berisi kunci catatan lama yang ganda.');
+          }
+          legacyKeys.add(row.record_key);
+        }
+        for (const period of data.pause_periods) {
+          if (!period || typeof period !== 'object' ||
+            !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(period.id || '') ||
+            typeof period.off_started_at !== 'string' ||
+            !Number.isFinite(Date.parse(period.off_started_at)) ||
+            typeof period.reason !== 'string' ||
+            period.reason.length < 5 || period.reason.length > 500 ||
+            !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(period.turned_off_by || '') ||
+            (period.turned_on_by !== null && period.turned_on_by !== undefined &&
+              !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(period.turned_on_by)) ||
+            (period.on_resumed_at !== null && period.on_resumed_at !== undefined &&
+              !Number.isFinite(Date.parse(period.on_resumed_at)))) {
+            throw new Error('Backup berisi riwayat masa OFF yang tidak valid.');
+          }
+        }
+        const backup = {
+          data,
+          fileName: file.name,
+          app_data: data.app_data,
+          legacy_records: data.legacy_records,
+          pause_periods: data.pause_periods,
+          history: data.history
+        };
+        pendingBackupRestore = backup;
+        openMaintenanceActionModal('restore', backup);
+      } catch (error) {
+        setMaintenanceAdminStatus(`File backup tidak dapat dibaca: ${error.message}`, true);
+      }
+    }
+
+    async function downloadJsonBackup() {
+      await downloadCloudBackup();
     }
 
     function renderManagedProfiles() {
@@ -4636,6 +5475,10 @@
     async function updateManagedProfile(control) {
       if (currentProfile?.role !== 'admin') {
         alert('Hanya Admin Penegak yang dapat mengatur izin akun.');
+        return;
+      }
+      if (!appModeState.is_enabled) {
+        alert('Aplikasi sedang OFF. Perubahan akun dan izin dibekukan.');
         return;
       }
       const profile = managedProfiles.find(item => item.id === control.dataset.profileId);
