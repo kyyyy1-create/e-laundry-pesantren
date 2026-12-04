@@ -1068,6 +1068,20 @@
       entities.set(cloudEntityId(entityType, entityKey), row);
     }
 
+    function normalizeCloudValueForComparison(value) {
+      if (Array.isArray(value)) return value.map(normalizeCloudValueForComparison);
+      if (!value || typeof value !== 'object') return value;
+      return Object.keys(value).sort().reduce((normalized, key) => {
+        normalized[key] = normalizeCloudValueForComparison(value[key]);
+        return normalized;
+      }, {});
+    }
+
+    function cloudPayloadsEqual(left, right) {
+      return JSON.stringify(normalizeCloudValueForComparison(left)) ===
+        JSON.stringify(normalizeCloudValueForComparison(right));
+    }
+
     function buildCloudEntities(sourceState = state) {
       const entities = new Map();
       addCloudEntity(entities, 'app_settings', 'shared', null, {
@@ -1372,12 +1386,14 @@
         const previous = cloudSyncBaseline.get(id);
         if (!previous ||
           previous.gender !== entity.gender ||
-          JSON.stringify(previous.payload) !== JSON.stringify(entity.payload)) {
+          !cloudPayloadsEqual(previous.payload, entity.payload)) {
           changed.push({ id, entity, previous });
         }
       }
       for (const [id, previous] of cloudSyncBaseline) {
-        if (CLOUD_SYNC_MANAGED_TYPES.has(previous.entity_type) && !desired.has(id)) {
+        if (CLOUD_SYNC_MANAGED_TYPES.has(previous.entity_type) &&
+          (previous.entity_type !== 'officer_profile' || previous.entity_key === currentProfile?.id) &&
+          !desired.has(id)) {
           deleted.push({ id, previous });
         }
       }
@@ -1406,7 +1422,10 @@
 
       await uploadSharedLogoIfNeeded();
       const desiredEntities = buildCloudEntities();
-      const existingManagedRows = rows.filter(row => CLOUD_SYNC_MANAGED_TYPES.has(row.entity_type));
+      const existingManagedRows = rows.filter(row =>
+        CLOUD_SYNC_MANAGED_TYPES.has(row.entity_type) &&
+        (row.entity_type !== 'officer_profile' || row.entity_key === currentProfile?.id)
+      );
       const staleRows = existingManagedRows.filter(row =>
         !desiredEntities.has(cloudEntityId(row.entity_type, row.entity_key))
       );
