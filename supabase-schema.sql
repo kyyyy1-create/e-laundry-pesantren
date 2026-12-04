@@ -112,6 +112,9 @@ alter table public.laundry_history
   add column if not exists actor_id uuid references auth.users(id),
   add column if not exists details jsonb not null default '{}'::jsonb;
 
+alter table public.laundry_history
+  alter column record_id type text using record_id::text;
+
 create or replace function public.current_laundry_role()
 returns text
 language sql

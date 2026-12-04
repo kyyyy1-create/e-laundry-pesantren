@@ -1872,13 +1872,26 @@
       const allowedActions = ['login', 'print_report', 'delete_data', 'mutation', 'database', 'berita_acara', 'schedule'];
       if (!allowedActions.includes(action)) throw new Error(`Aksi history tidak diizinkan: ${action}`);
       if (!currentProfile) throw new Error('Profil aktif tidak tersedia untuk mencatat history.');
-      const { error } = await supabaseClient.from('laundry_history').insert({
+      const historyEntry = {
         record_id: recordId,
         action,
         actor_id: currentProfile.id,
         actor_email: currentProfile.email,
         details
-      });
+      };
+      const { error } = await supabaseClient.from('laundry_history').insert(historyEntry);
+      if (error && recordId && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(recordId) &&
+        /invalid input syntax for type uuid/i.test(error.message)) {
+        const { error: fallbackError } = await supabaseClient.from('laundry_history').insert({
+          ...historyEntry,
+          record_id: null,
+          details: { ...details, related_record_id: recordId }
+        });
+        if (fallbackError) {
+          throw new Error(`History ${action} gagal dicatat: ${fallbackError.message}`);
+        }
+        return;
+      }
       if (error) throw new Error(`History ${action} gagal dicatat: ${error.message}`);
     }
 
