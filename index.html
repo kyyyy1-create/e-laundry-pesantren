@@ -4323,14 +4323,142 @@
         <div class="space-y-2 pt-2">
           ${state.asramaList.map((a, idx) => `
             <div class="flex items-center gap-2 rounded-lg bg-slate-50 p-2">
-              <input id="edit-asrama-${idx}" type="text" value="${a}" class="flex-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs bg-white" />
+              <input id="edit-asrama-${idx}" type="text" value="${escapeHtml(a)}" class="flex-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs bg-white" />
               <button data-permission-action="database.manage" data-permission-gender="all" onclick="renameAsrama(${idx})" class="rounded-lg bg-amber-600 px-3 py-1 font-semibold text-white hover:bg-amber-700">Ubah</button>
+              <button data-permission-action="database.manage" data-permission-gender="all" onclick="openDeleteAsramaConfirmation(${idx})" class="rounded-lg bg-rose-700 px-3 py-1 font-semibold text-white hover:bg-rose-800">Hapus</button>
             </div>
           `).join('')}
         </div>
       `;
       document.getElementById('utilityModal').classList.remove('hidden');
       applyActionControlStates();
+    }
+
+    function getAsramaUsage(asrama) {
+      const santri = state.santri.filter(item => item.asrama === asrama);
+      const santriIds = new Set(santri.map(item => item.id));
+      const santriCodes = new Set(santri.map(item => item.code));
+      const laundryRecords = Object.values(state.records).filter(record => santriIds.has(record.santriId)).length;
+      const lateQueue = state.lateQueue.filter(item =>
+        item.asrama === asrama || santriIds.has(item.santriId) || santriCodes.has(item.santriCode)
+      ).length;
+      const mutations = state.mutations.filter(item =>
+        item.fromAsrama === asrama || item.toAsrama === asrama
+      ).length;
+      const beritaAcara = state.beritaAcara.filter(item => item.asrama === asrama).length;
+      const pickupDelegates = Object.keys(state.pickupDelegates).filter(key =>
+        key.split('__').slice(2).join('__') === asrama
+      ).length;
+      return { santri: santri.length, laundryRecords, lateQueue, mutations, beritaAcara, pickupDelegates };
+    }
+
+    function openDeleteAsramaConfirmation(idx) {
+      if (!requireActionPermission('database.manage', 'all')) return;
+      const asrama = state.asramaList[idx];
+      if (!asrama) return;
+      const usage = getAsramaUsage(asrama);
+      const usageCount = Object.values(usage).reduce((total, count) => total + count, 0);
+      const usageSummary = [
+        `${usage.santri} santri`,
+        `${usage.laundryRecords} catatan laundry`,
+        `${usage.lateQueue} antrean keterlambatan`,
+        `${usage.mutations} riwayat mutasi`,
+        `${usage.beritaAcara} berita acara`,
+        `${usage.pickupDelegates} data utusan`
+      ].join(' • ');
+      document.getElementById('utilModalTitle').textContent = `Hapus Asrama ${asrama}`;
+      document.getElementById('utilModalBody').innerHTML = `
+        <form id="deleteAsramaForm" onsubmit="submitDeleteAsrama(event, ${idx})" class="space-y-3">
+          <div class="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-950">
+            <p class="font-bold">Asrama ini akan dihapus dari daftar.</p>
+            <p class="mt-1">Data terkait tidak ikut dihapus. Santri yang masih tercatat di asrama ini akan tetap ada, tetapi perlu dipindahkan ke asrama lain agar muncul di daftar asrama.</p>
+            <p class="mt-2 font-semibold">${escapeHtml(usageSummary)}</p>
+            ${usageCount
+              ? '<p class="mt-2">Data ditemukan. Disarankan memindahkan santri terlebih dahulu. Anda tetap dapat melanjutkan setelah mencentang persetujuan.</p>'
+              : '<p class="mt-2">Tidak ditemukan data terkait.</p>'}
+          </div>
+          <label class="block text-xs font-semibold text-slate-700">Alasan penghapusan
+            <textarea id="deleteAsramaReason" required minlength="5" maxlength="500" rows="2" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="Tuliskan alasan penghapusan (minimal 5 karakter)"></textarea>
+          </label>
+          <label class="block text-xs font-semibold text-slate-700">Kata sandi akun
+            <input id="deleteAsramaPassword" type="password" autocomplete="current-password" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </label>
+          <label class="block text-xs font-semibold text-slate-700">Ulangi kata sandi
+            <input id="deleteAsramaPasswordConfirm" type="password" autocomplete="current-password" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          </label>
+          <label class="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+            <input id="deleteAsramaConsequence" type="checkbox" required class="mt-0.5" />
+            <span>Saya memahami bahwa asrama akan dihapus dari daftar, data terkait tetap tersimpan, dan saya bertanggung jawab menata ulang data santri bila diperlukan.</span>
+          </label>
+          <p id="deleteAsramaError" class="hidden rounded-lg bg-rose-50 p-2 text-xs font-semibold text-rose-800" role="alert"></p>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="openAsramaManagerModal()" class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700">Batal</button>
+            <button type="submit" class="rounded-lg bg-rose-700 px-4 py-2 text-xs font-bold text-white hover:bg-rose-800">Verifikasi & Hapus</button>
+          </div>
+        </form>
+      `;
+      document.getElementById('utilityModal').classList.remove('hidden');
+    }
+
+    async function submitDeleteAsrama(event, idx) {
+      event.preventDefault();
+      if (!requireActionPermission('database.manage', 'all')) return;
+      const form = event.currentTarget;
+      const errorBox = document.getElementById('deleteAsramaError');
+      const submit = form.querySelector('button[type="submit"]');
+      const asrama = state.asramaList[idx];
+      const passwordInput = document.getElementById('deleteAsramaPassword');
+      const passwordConfirmInput = document.getElementById('deleteAsramaPasswordConfirm');
+      const password = passwordInput.value;
+      const passwordConfirm = passwordConfirmInput.value;
+      const reason = document.getElementById('deleteAsramaReason').value.trim();
+      const consequenceAccepted = document.getElementById('deleteAsramaConsequence').checked;
+      errorBox.classList.add('hidden');
+      submit.disabled = true;
+      submit.textContent = 'Memverifikasi...';
+      try {
+        if (!asrama) throw new Error('Asrama tidak ditemukan. Muat ulang daftar dan coba kembali.');
+        if (state.asramaList.length <= 1) throw new Error('Minimal harus ada satu asrama. Tambahkan asrama lain sebelum menghapus yang terakhir.');
+        if (!password || password !== passwordConfirm) {
+          throw new Error('Kata sandi wajib diisi dan kedua kolom harus sama.');
+        }
+        if (reason.length < 5) throw new Error('Alasan penghapusan minimal 5 karakter.');
+        if (!consequenceAccepted) throw new Error('Centang persetujuan konsekuensi sebelum melanjutkan.');
+        if (!currentProfile?.email || !currentProfile?.id) throw new Error('Sesi akun tidak ditemukan. Silakan masuk kembali.');
+
+        const { data: authData, error: authError } = await supabaseClient.auth.signInWithPassword({
+          email: currentProfile.email,
+          password
+        });
+        if (authError) throw new Error(`Verifikasi kata sandi gagal: ${authError.message}`);
+        if (authData.user?.id !== currentProfile.id) {
+          throw new Error('Akun yang diverifikasi bukan akun yang sedang aktif.');
+        }
+
+        const usage = getAsramaUsage(asrama);
+        await recordLaundryHistory('database', {
+          operation: 'asrama_delete',
+          asrama,
+          reason,
+          related_data: usage
+        });
+        state.asramaList.splice(idx, 1);
+        if (selectedCollectAsrama === asrama) selectedCollectAsrama = state.asramaList[0] || null;
+        if (selectedPickupAsrama === asrama) selectedPickupAsrama = state.asramaList[0] || null;
+        saveState();
+        renderAll();
+        openAsramaManagerModal();
+      } catch (error) {
+        errorBox.textContent = error.message || String(error);
+        errorBox.classList.remove('hidden');
+      } finally {
+        passwordInput.value = '';
+        passwordConfirmInput.value = '';
+        if (submit.isConnected) {
+          submit.disabled = false;
+          submit.textContent = 'Verifikasi & Hapus';
+        }
+      }
     }
 
     async function addNewAsrama() {
