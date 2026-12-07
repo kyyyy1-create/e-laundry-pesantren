@@ -51,6 +51,12 @@
     }
     .paper-a4 { width: 100%; max-width: 210mm; min-height: 297mm; }
     .paper-f4 { width: 100%; max-width: 215mm; min-height: 330mm; }
+    .paper-preview-scroll { display: flex; justify-content: center; }
+    @media screen and (max-width: 819px) {
+      .paper-preview-scroll { justify-content: flex-start; overflow-x: auto; }
+      .paper-a4 { width: 210mm; max-width: none; flex: 0 0 auto; }
+      .paper-f4 { width: 215mm; max-width: none; flex: 0 0 auto; }
+    }
     #tab-dashboard canvas { max-width: 100%; }
 
     body.dark-mode {
@@ -632,15 +638,18 @@
           </form>
         </div>
 
-        <div class="flex justify-center">
-          <div id="printBaArea" class="paper-a4 bg-white p-8 shadow-md border border-slate-200 space-y-6">
-            <div class="text-center border-b-2 border-slate-900 pb-4">
-              <div id="baPrintLogoWrap" class="flex justify-center mb-2"></div>
-              <h1 class="text-lg font-extrabold uppercase text-slate-900">BERITA ACARA KEJADIAN LAUNDRY</h1>
-              <p class="text-xs font-semibold text-slate-700">Pondok Pesantren Dairi</p>
-              <p id="baPrintMeta" class="text-[11px] text-slate-500 mt-1"></p>
+        <div>
+          <p class="mb-2 text-center text-xs text-slate-500 sm:hidden">Geser pratinjau ke samping untuk melihat seluruh halaman.</p>
+          <div class="paper-preview-scroll">
+            <div id="printBaArea" class="paper-a4 bg-white p-8 shadow-md border border-slate-200 space-y-6">
+              <div class="text-center border-b-2 border-slate-900 pb-4">
+                <div id="baPrintLogoWrap" class="flex justify-center mb-2"></div>
+                <h1 class="text-lg font-extrabold uppercase text-slate-900">BERITA ACARA KEJADIAN LAUNDRY</h1>
+                <p class="text-xs font-semibold text-slate-700">Pondok Pesantren Dairi</p>
+                <p id="baPrintMeta" class="text-[11px] text-slate-500 mt-1"></p>
+              </div>
+              <div id="baListContainer" class="space-y-4"></div>
             </div>
-            <div id="baListContainer" class="space-y-4"></div>
           </div>
         </div>
       </section>
@@ -796,38 +805,41 @@
           </div>
         </div>
 
-        <div class="flex justify-center">
-          <div id="printReportArea" class="paper-a4 bg-white p-8 shadow-md border border-slate-200 flex flex-col justify-between">
-            <div>
-              <div class="border-b-2 border-slate-900 pb-3 mb-5">
-                <div id="reportLogoCenter" class="flex justify-center mb-2"></div>
-                <h1 id="printTitle" class="text-lg font-extrabold tracking-wide text-slate-900 uppercase"></h1>
-                <p id="printSubtitle" class="text-xs font-semibold text-slate-700 mt-0.5"></p>
-                <p id="printMeta" class="text-[11px] text-slate-500 mt-1"></p>
+        <div>
+          <p class="mb-2 text-center text-xs text-slate-500 sm:hidden">Geser pratinjau ke samping untuk melihat seluruh halaman.</p>
+          <div class="paper-preview-scroll">
+            <div id="printReportArea" class="paper-a4 bg-white p-8 shadow-md border border-slate-200 flex flex-col justify-between">
+              <div>
+                <div class="border-b-2 border-slate-900 pb-3 mb-5">
+                  <div id="reportLogoCenter" class="flex justify-center mb-2"></div>
+                  <h1 id="printTitle" class="text-lg font-extrabold tracking-wide text-slate-900 uppercase"></h1>
+                  <p id="printSubtitle" class="text-xs font-semibold text-slate-700 mt-0.5"></p>
+                  <p id="printMeta" class="text-[11px] text-slate-500 mt-1"></p>
+                </div>
+
+                <div id="printSummaryBox" class="grid grid-cols-4 gap-2 mb-5 text-xs"></div>
+
+                <table class="w-full border-collapse border border-slate-300 text-xs">
+                  <thead>
+                    <tr class="bg-slate-100 text-slate-900">
+                      <th class="border border-slate-300 p-2 text-left">Kode</th>
+                      <th class="border border-slate-300 p-2 text-left">Nama Santri</th>
+                      <th class="border border-slate-300 p-2 text-left">Asrama</th>
+                      <th class="border border-slate-300 p-2 text-left">Kumpul</th>
+                      <th class="border border-slate-300 p-2 text-left">Ambil</th>
+                      <th class="border border-slate-300 p-2 text-left">Terlambat / Absen</th>
+                    </tr>
+                  </thead>
+                  <tbody id="printTableBody"></tbody>
+                </table>
+                <div id="printPaginationBar" class="mt-3 flex items-center justify-between text-xs no-print"></div>
               </div>
 
-              <div id="printSummaryBox" class="grid grid-cols-4 gap-2 mb-5 text-xs"></div>
-
-              <table class="w-full border-collapse border border-slate-300 text-xs">
-                <thead>
-                  <tr class="bg-slate-100 text-slate-900">
-                    <th class="border border-slate-300 p-2 text-left">Kode</th>
-                    <th class="border border-slate-300 p-2 text-left">Nama Santri</th>
-                    <th class="border border-slate-300 p-2 text-left">Asrama</th>
-                    <th class="border border-slate-300 p-2 text-left">Kumpul</th>
-                    <th class="border border-slate-300 p-2 text-left">Ambil</th>
-                    <th class="border border-slate-300 p-2 text-left">Terlambat / Absen</th>
-                  </tr>
-                </thead>
-                <tbody id="printTableBody"></tbody>
-              </table>
-              <div id="printPaginationBar" class="mt-3 flex items-center justify-between text-xs no-print"></div>
-            </div>
-
-            <div class="mt-10 pt-4 grid grid-cols-3 gap-4 text-xs text-center">
-              <div id="printSigLeft" class="min-h-[95px] flex flex-col justify-between"></div>
-              <div id="printSigMid" class="min-h-[95px] flex flex-col justify-between"></div>
-              <div id="printSigRight" class="min-h-[95px] flex flex-col justify-between"></div>
+              <div class="mt-10 pt-4 grid grid-cols-3 gap-4 text-xs text-center">
+                <div id="printSigLeft" class="min-h-[95px] flex flex-col justify-between"></div>
+                <div id="printSigMid" class="min-h-[95px] flex flex-col justify-between"></div>
+                <div id="printSigRight" class="min-h-[95px] flex flex-col justify-between"></div>
+              </div>
             </div>
           </div>
         </div>
