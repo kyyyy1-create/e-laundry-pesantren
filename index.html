@@ -2305,6 +2305,7 @@
         const options = savedEmails.map(email => {
           const option = document.createElement('option');
           option.value = email;
+          option.textContent = email;
           return option;
         });
         list.replaceChildren(...options.map(option => option.cloneNode(true)));
