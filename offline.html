@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#064e3b" />
+  <title>Offline - E-Laundry Ponpes</title>
+  <style>
+    body {
+      align-items: center;
+      background: #f1f5f9;
+      color: #1e293b;
+      display: flex;
+      font-family: system-ui, sans-serif;
+      justify-content: center;
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px;
+      text-align: center;
+    }
+    main {
+      background: white;
+      border: 1px solid #d1d5db;
+      border-radius: 20px;
+      max-width: 420px;
+      padding: 32px 24px;
+    }
+    h1 { color: #064e3b; font-size: 1.4rem; }
+    p { line-height: 1.6; }
+    button {
+      background: #047857;
+      border: 0;
+      border-radius: 10px;
+      color: white;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 600;
+      padding: 12px 20px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Anda sedang offline</h1>
+    <p>E-Laundry Ponpes memerlukan koneksi internet untuk masuk dan mengakses data. Sambungkan internet, lalu coba lagi.</p>
+    <button type="button" onclick="window.location.reload()">Coba lagi</button>
+  </main>
+</body>
+</html>

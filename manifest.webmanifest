@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "E-Laundry Ponpes",
+  "short_name": "E-Laundry Ponpes",
+  "description": "Aplikasi pengelolaan laundry Pondok Pesantren Dairi.",
+  "lang": "id",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#064e3b",
+  "icons": [
+    {
+      "src": "./assets/pwa-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/pwa-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
