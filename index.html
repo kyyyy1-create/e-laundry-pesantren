@@ -185,14 +185,14 @@
   <div id="appShell" class="hidden min-h-screen flex flex-col">
     <!-- TOPBAR -->
     <header class="sticky top-0 z-30 bg-emerald-900 text-white shadow-md no-print">
-      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div class="flex items-center gap-3">
+      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-3 py-2 sm:px-4 sm:py-3">
+        <div class="flex min-w-0 flex-1 items-center gap-2 sm:flex-none sm:gap-3">
           <div id="headerLogoBox" class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-700 font-extrabold text-emerald-100 overflow-hidden shrink-0 border border-emerald-600">
             LP
           </div>
-          <div>
-            <div class="font-bold text-base leading-tight">E-Laundry Pondok Pesantren Dairi</div>
-            <div class="text-xs text-emerald-200">
+          <div class="min-w-0">
+            <div class="break-words font-bold text-sm leading-tight sm:text-base">E-Laundry Pondok Pesantren Dairi</div>
+            <div class="break-words text-[11px] leading-relaxed text-emerald-200 sm:text-xs">
               Petugas: <span id="activeOfficerName" class="font-semibold text-white">-</span>
               (<span id="activeOfficerUsername" class="font-mono text-emerald-100">-</span>) •
               <span id="liveClock" class="font-mono">-</span> •
@@ -201,23 +201,23 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
           <button onclick="toggleDarkMode()" id="darkModeBtn"
-            class="rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-semibold text-emerald-100 hover:bg-emerald-700">
+            class="shrink-0 whitespace-nowrap rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-semibold text-emerald-100 hover:bg-emerald-700">
             Mode Gelap
           </button>
-          <span id="ontimeBadge" class="rounded-full bg-emerald-700 px-3 py-1 text-xs font-semibold text-emerald-100">
+          <span id="ontimeBadge" class="shrink-0 whitespace-nowrap rounded-full bg-emerald-700 px-3 py-1 text-xs font-semibold text-emerald-100">
             Jam On-Time
           </span>
           <button id="appModeAdminButton" type="button" onclick="openAppModeModal()"
-            class="hidden rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400">
+            class="hidden shrink-0 whitespace-nowrap rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400">
             OFF Aplikasi
           </button>
           <button onclick="runCloudSyncNow()" title="Sinkronkan data bersama ke cloud"
-            class="rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-medium hover:bg-emerald-700">
+            class="shrink-0 whitespace-nowrap rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-medium hover:bg-emerald-700">
             Sinkronkan
           </button>
-          <button onclick="logoutOfficer()" class="rounded-lg bg-red-600/90 px-3 py-1.5 text-xs font-semibold hover:bg-red-600">
+          <button onclick="logoutOfficer()" class="shrink-0 whitespace-nowrap rounded-lg bg-red-600/90 px-3 py-1.5 text-xs font-semibold hover:bg-red-600">
             Keluar
           </button>
         </div>
@@ -226,17 +226,17 @@
       <!-- NAVIGASI MENU -->
       <nav class="border-t border-emerald-800 bg-emerald-950/60 overflow-x-auto">
         <div class="mx-auto flex max-w-7xl gap-1 px-4 py-1.5 text-xs sm:text-sm font-medium whitespace-nowrap">
-          <button data-tab="dashboard" class="nav-btn rounded-lg px-3 py-2 bg-emerald-600 text-white">Dasbor</button>
-          <button data-tab="jadwal" class="nav-btn rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Jadwal & Seragam</button>
-          <button data-tab="pengumpulan" class="nav-btn rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Pengumpulan</button>
-          <button data-tab="pengambilan" class="nav-btn rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Pengambilan</button>
-          <button data-tab="keterlambatan" class="nav-btn rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Keterlambatan</button>
-          <button data-tab="monitoring" class="nav-btn rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Monitoring Asrama</button>
-          <button data-tab="beritaacara" class="nav-btn rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Berita Acara</button>
-          <button data-tab="juara" class="nav-btn rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Rekap Juara</button>
-          <button data-tab="database" class="nav-btn rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Database</button>
-          <button data-tab="laporan" class="nav-btn rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Cetak & TTD</button>
-          <button data-tab="petugas" class="nav-btn rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Data Petugas</button>
+          <button data-tab="dashboard" class="nav-btn shrink-0 rounded-lg px-3 py-2 bg-emerald-600 text-white">Dasbor</button>
+          <button data-tab="jadwal" class="nav-btn shrink-0 rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Jadwal & Seragam</button>
+          <button data-tab="pengumpulan" class="nav-btn shrink-0 rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Pengumpulan</button>
+          <button data-tab="pengambilan" class="nav-btn shrink-0 rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Pengambilan</button>
+          <button data-tab="keterlambatan" class="nav-btn shrink-0 rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Keterlambatan</button>
+          <button data-tab="monitoring" class="nav-btn shrink-0 rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Monitoring Asrama</button>
+          <button data-tab="beritaacara" class="nav-btn shrink-0 rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Berita Acara</button>
+          <button data-tab="juara" class="nav-btn shrink-0 rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Rekap Juara</button>
+          <button data-tab="database" class="nav-btn shrink-0 rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Database</button>
+          <button data-tab="laporan" class="nav-btn shrink-0 rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Cetak & TTD</button>
+          <button data-tab="petugas" class="nav-btn shrink-0 rounded-lg px-3 py-2 text-emerald-100 hover:bg-emerald-800">Data Petugas</button>
         </div>
       </nav>
     </header>
@@ -257,7 +257,7 @@
     </section>
 
     <!-- KONTEN UTAMA -->
-    <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 space-y-6">
+    <main class="mx-auto w-full max-w-7xl flex-1 space-y-5 px-3 py-4 sm:space-y-6 sm:px-4 sm:py-6">
 
       <!-- ==================== 1. DASBOR ==================== -->
       <section id="tab-dashboard" class="tab-panel space-y-6">
@@ -323,7 +323,7 @@
             </button>
           </div>
           <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-sm">
+            <table class="min-w-[720px] w-full text-left border-collapse text-sm">
               <thead>
                 <tr class="bg-emerald-50 text-emerald-950 border-b border-emerald-200">
                   <th class="p-3">Hari</th>
@@ -411,7 +411,7 @@
 
         <div class="rounded-2xl bg-white shadow-sm border border-slate-200 overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-sm">
+            <table class="min-w-[720px] w-full text-left border-collapse text-sm">
               <thead class="bg-slate-50 text-slate-700 border-b border-slate-200 text-xs uppercase">
                 <tr>
                   <th class="p-3">Ceklis Item Seragam — <span id="collectItemUniformLabel">-</span></th>
@@ -487,7 +487,7 @@
 
         <div class="rounded-2xl bg-white shadow-sm border border-slate-200 overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-sm">
+            <table class="min-w-[640px] w-full text-left border-collapse text-sm">
               <thead class="bg-slate-50 text-slate-700 border-b border-slate-200 text-xs uppercase">
                 <tr>
                   <th class="p-3">Ceklis Item Diambil — <span id="pickupItemUniformLabel">-</span></th>
@@ -526,7 +526,7 @@
 
         <div class="rounded-2xl bg-white shadow-sm border border-slate-200 overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-sm">
+            <table class="min-w-[640px] w-full text-left border-collapse text-sm">
               <thead class="bg-slate-50 text-slate-700 border-b border-slate-200 text-xs uppercase">
                 <tr>
                   <th class="p-3">Santri & Asrama</th>
@@ -707,7 +707,7 @@
 
         <div class="rounded-2xl bg-white shadow-sm border border-slate-200 overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-sm">
+            <table class="min-w-[640px] w-full text-left border-collapse text-sm">
               <thead class="bg-slate-50 text-slate-700 border-b border-slate-200 text-xs uppercase">
                 <tr>
                   <th class="p-3">Kode</th>
