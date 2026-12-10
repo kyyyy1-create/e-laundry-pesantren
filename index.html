@@ -356,6 +356,47 @@
           </div>
           <div id="uniformConfigGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
         </div>
+
+        <div class="rounded-2xl bg-white p-5 shadow-sm border border-slate-200 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Pengecualian Kelas / Rombel</h3>
+              <p class="text-xs text-slate-500">Pilih UMUM untuk semua santri atau pilih kelas dan rombel tertentu. Status pengecualian dapat diubah, dan penghapusan mengembalikan aturan jadwal biasa.</p>
+            </div>
+            <button type="button" data-permission-action="schedule.manage" data-permission-gender="all" onclick="openClassRombelManagerModal()" class="rounded-lg border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50">
+              Kelola Kelas & Rombel
+            </button>
+          </div>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label class="mb-1 block text-xs font-semibold text-slate-700">Kelas</label>
+              <select id="exemptionClassSelect" onchange="updateExemptionRombelOptions(); renderExemptionStudentList()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"></select>
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-semibold text-slate-700">Rombel</label>
+              <select id="exemptionRombelSelect" onchange="renderExemptionStudentList()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"></select>
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-semibold text-slate-700">Status Pengecualian</label>
+              <select id="exemptionStatusSelect" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                <option value="Belum Pesan">Belum Pesan</option>
+                <option value="Sudah Pesan, Belum Diterima">Sudah Pesan, Belum Diterima</option>
+                <option value="Bebas Sementara">Bebas Sementara</option>
+                <option value="Sudah Diterima">Sudah Diterima</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3">
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <input id="exemptionSelectAll" type="checkbox" onchange="toggleExemptionSelectAll(this.checked)" class="h-4 w-4 accent-emerald-700" />
+              Pilih semua santri pada kelas/rombel
+            </label>
+            <button type="button" data-permission-action="schedule.manage" data-permission-gender="all" onclick="applyExemptionToSelected()" class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800">
+              Terapkan Pengecualian
+            </button>
+          </div>
+          <div id="exemptionStudentList" class="max-h-96 space-y-2 overflow-y-auto"></div>
+        </div>
       </section>
 
       <!-- ==================== 3. PENGUMPULAN ==================== -->
@@ -681,6 +722,9 @@
               <button data-permission-action="database.manage" data-permission-gender="all" onclick="openAsramaManagerModal()" class="rounded-xl bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700">
                 Kelola Asrama
               </button>
+              <button data-permission-action="database.manage" data-permission-gender="all" onclick="openClassRombelManagerModal()" class="rounded-xl bg-sky-700 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-800">
+                Kelola Kelas & Rombel
+              </button>
               <button onclick="openAllMutationModal()" class="rounded-xl bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-900">
                 Mutasi Keseluruhan
               </button>
@@ -697,7 +741,7 @@
             </div>
           </div>
 
-          <form id="addSantriForm" class="grid grid-cols-1 sm:grid-cols-7 gap-2 pt-3 border-t border-slate-100">
+          <form id="addSantriForm" class="grid grid-cols-1 sm:grid-cols-9 gap-2 pt-3 border-t border-slate-100">
             <select id="manualCodeMode" onchange="refreshManualCode()" class="rounded-xl border border-slate-300 px-2.5 py-2 text-xs bg-slate-50">
               <option value="seq">Kode Urut</option>
               <option value="rand">Kode Acak</option>
@@ -705,6 +749,8 @@
             <input id="newKode" type="text" readonly class="rounded-xl border border-slate-300 bg-slate-100 px-3 py-2 text-xs font-mono" />
             <input id="newNama" type="text" placeholder="Nama santri (diatur petugas)" required class="sm:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-xs" />
             <select id="newAsrama" class="rounded-xl border border-slate-300 px-3 py-2 text-xs"></select>
+            <select id="newKelas" onchange="updateNewRombelOptions()" class="rounded-xl border border-slate-300 px-3 py-2 text-xs"></select>
+            <select id="newRombel" class="rounded-xl border border-slate-300 px-3 py-2 text-xs"></select>
             <select id="newGender" class="rounded-xl border border-slate-300 px-3 py-2 text-xs">
               <option value="Pria">Pria</option>
               <option value="Wanita">Wanita</option>
@@ -717,12 +763,14 @@
 
         <div class="rounded-2xl bg-white shadow-sm border border-slate-200 overflow-hidden">
           <div class="overflow-x-auto">
-            <table class="min-w-[640px] w-full text-left border-collapse text-sm">
+            <table class="min-w-[760px] w-full text-left border-collapse text-sm">
               <thead class="bg-slate-50 text-slate-700 border-b border-slate-200 text-xs uppercase">
                 <tr>
                   <th class="p-3">Kode</th>
                   <th class="p-3">Nama Santri</th>
                   <th class="p-3">Asrama</th>
+                  <th class="p-3">Kelas</th>
+                  <th class="p-3">Rombel</th>
                   <th class="p-3">Gender</th>
                   <th class="p-3">Tgl Masuk</th>
                   <th class="p-3">Status</th>
@@ -1023,6 +1071,35 @@
       Pramuka: { Pria: ['Baju', 'Celana', 'Kacu (Tidak Wajib)'], Wanita: ['Baju', 'Rok', 'Jilbab', 'Kacu (Tidak Wajib)'] }
     };
 
+    const DEFAULT_CLASS_ROMBEL_LIST = [
+      { id: 'kelas-7-a', kelas: '7', rombel: 'A' },
+      { id: 'kelas-7-b', kelas: '7', rombel: 'B' },
+      { id: 'kelas-7-c', kelas: '7', rombel: 'C' },
+      { id: 'kelas-7-d', kelas: '7', rombel: 'D' },
+      { id: 'kelas-8-a', kelas: '8', rombel: 'A' },
+      { id: 'kelas-8-b', kelas: '8', rombel: 'B' },
+      { id: 'kelas-8-c', kelas: '8', rombel: 'C' },
+      { id: 'kelas-8-d', kelas: '8', rombel: 'D' },
+      { id: 'kelas-9-a', kelas: '9', rombel: 'A' },
+      { id: 'kelas-9-b', kelas: '9', rombel: 'B' },
+      { id: 'kelas-9-c', kelas: '9', rombel: 'C' },
+      { id: 'kelas-9-d', kelas: '9', rombel: 'D' },
+      { id: 'kelas-10-a-1', kelas: '10', rombel: 'A-1' },
+      { id: 'kelas-10-a-2', kelas: '10', rombel: 'A-2' },
+      { id: 'kelas-10-a-3', kelas: '10', rombel: 'A-3' },
+      { id: 'kelas-11-a-1', kelas: '11', rombel: 'A-1' },
+      { id: 'kelas-11-a-2', kelas: '11', rombel: 'A-2' },
+      { id: 'kelas-11-a-3', kelas: '11', rombel: 'A-3' },
+      { id: 'kelas-12-ipa', kelas: '12', rombel: 'IPA' },
+      { id: 'kelas-12-ips', kelas: '12', rombel: 'IPS' }
+    ];
+    const UNIFORM_EXEMPTION_STATUSES = [
+      'Belum Pesan',
+      'Sudah Pesan, Belum Diterima',
+      'Bebas Sementara',
+      'Sudah Diterima'
+    ];
+
     const SEED_STATE = {
       darkMode: false,
       officers: [
@@ -1036,6 +1113,7 @@
       uniforms: DEFAULT_UNIFORMS,
       optionalUniformItems: {},
       asramaList: ['Ar-Rahman', 'Khadijah', 'Al-Ikhlas'],
+      classRombelList: structuredClone(DEFAULT_CLASS_ROMBEL_LIST),
       santri: [
         { id: 's-1', code: 'SN-001', name: 'Ahmad Fauzi', asrama: 'Ar-Rahman', gender: 'Pria', joinedDate: '2026-01-01', status: 'Aktif' },
         { id: 's-2', code: 'SN-002', name: 'Zaki Mubarak', asrama: 'Ar-Rahman', gender: 'Pria', joinedDate: '2026-01-01', status: 'Aktif' },
@@ -1088,7 +1166,7 @@
     const CLOUD_SYNC_MARKER_TYPE = 'sync_metadata';
     const CLOUD_SYNC_MARKER_KEY = 'shared_state_v1';
     const CLOUD_SYNC_MANAGED_TYPES = new Set([
-      'app_settings', 'schedule', 'uniforms', 'asrama_list', 'santri',
+      'app_settings', 'schedule', 'uniforms', 'asrama_list', 'class_rombel_list', 'santri',
       'record_collection', 'record_pickup', 'record_late', 'pickup_delegate',
       'late_queue', 'mutations', 'berita_acara', 'officer_profile'
     ]);
@@ -1124,6 +1202,18 @@
           ...(raw ? JSON.parse(raw) : {})
         };
         loaded.officers = Array.isArray(loaded.officers) ? loaded.officers : [];
+        loaded.classRombelList = Array.isArray(loaded.classRombelList)
+          ? loaded.classRombelList
+          : structuredClone(DEFAULT_CLASS_ROMBEL_LIST);
+        loaded.santri = Array.isArray(loaded.santri) ? loaded.santri : [];
+        loaded.santri.forEach(santri => {
+          if (!santri.kelas) santri.kelas = 'Belum Diatur';
+          if (!santri.rombel) santri.rombel = 'Belum Diatur';
+          if (!UNIFORM_EXEMPTION_STATUSES.includes(santri.uniformExemptionStatus)) {
+            delete santri.uniformExemptionStatus;
+            delete santri.uniformExemptionSource;
+          }
+        });
         loaded.officers.forEach(officer => {
           delete officer.pin;
           if (officer.id === 'ptg-1') officer.role = 'Admin Penegak';
@@ -1227,6 +1317,7 @@
         optionalUniformItems: sourceState.optionalUniformItems || {}
       });
       addCloudEntity(entities, 'asrama_list', 'shared', null, sourceState.asramaList || []);
+      addCloudEntity(entities, 'class_rombel_list', 'shared', null, sourceState.classRombelList || []);
 
       (sourceState.santri || []).forEach(item => {
         addCloudEntity(entities, 'santri', item.id, item.gender, item);
@@ -1555,6 +1646,9 @@
           case 'asrama_list':
             if (row.entity_key === 'shared' && Array.isArray(payload)) nextState.asramaList = payload;
             break;
+          case 'class_rombel_list':
+            if (row.entity_key === 'shared' && Array.isArray(payload)) nextState.classRombelList = payload;
+            break;
           case 'santri':
             nextState.santri.push(payload);
             break;
@@ -1582,6 +1676,13 @@
       });
 
       nextState.records = records;
+      nextState.classRombelList = Array.isArray(nextState.classRombelList)
+        ? nextState.classRombelList
+        : structuredClone(DEFAULT_CLASS_ROMBEL_LIST);
+      nextState.santri.forEach(santri => {
+        if (!santri.kelas) santri.kelas = 'Belum Diatur';
+        if (!santri.rombel) santri.rombel = 'Belum Diatur';
+      });
       nextState.santri.sort((left, right) => String(left.code || '').localeCompare(String(right.code || ''), 'id'));
       nextState.lateQueue.sort((left, right) => (right.enteredLateAt || 0) - (left.enteredLateAt || 0));
       nextState.mutations.sort((left, right) => String(right.id || '').localeCompare(String(left.id || '')));
@@ -2835,6 +2936,7 @@
 
     // ==================== JADWAL & ITEM SERAGAM ====================
     function renderScheduleTab() {
+      renderExemptionManager();
       const tbody = document.getElementById('scheduleTableBody');
       tbody.innerHTML = state.schedule.map((row, idx) => `
         <tr>
@@ -3225,6 +3327,11 @@
           else countComplete++;
         }
 
+        const uniformExemption = getActiveUniformExemption(s);
+        if (uniformExemption) {
+          statusCode = 'EXEMPT';
+        }
+
         if (quickStatus === 'INCOMPLETE' && statusCode !== 'INCOMPLETE') return '';
         if (quickStatus === 'UNCOLLECTED' && statusCode !== 'UNCOLLECTED') return '';
         if (quickStatus === 'COMPLETE' && !['COMPLETE', 'COMPLETE_PARTIAL_OPT'].includes(statusCode)) return '';
@@ -3238,6 +3345,7 @@
           MOVED_OUT: `<span class="rounded-full bg-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700">Sudah pindah ke ${escapeHtml(s.asrama)}</span>`,
           TRANSFER_PERIOD: `<span class="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-800">Masa pindah</span>`,
           OUT_OF_PROGRAM: `<span class="rounded-full bg-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700">${escapeHtml(s.status)}</span>`,
+          EXEMPT: `<span class="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-800">Pengecualian: ${escapeHtml(uniformExemption.status)}</span>`,
           PAUSED: `<span class="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">Tidak dihitung (OFF)</span>`
         }[statusCode];
 
@@ -3248,7 +3356,7 @@
                 ${items.map(it => {
                   const isLockedItem = lockedSet.has(it);
                   const isChecked = combinedItems.includes(it);
-                  const disabled = !canEditRoster || isLockedItem || isLateLocked;
+                  const disabled = !canEditRoster || isLockedItem || isLateLocked || Boolean(uniformExemption);
                   return `
                     <label class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
                       isLockedItem
@@ -3266,6 +3374,7 @@
                 }).join('')}
               </div>
               ${isLateLocked ? `<div class="mt-2 text-[11px] font-semibold text-rose-700">Ceklis dikunci — santri sedang diproses di Keterlambatan (${lateEntry.status}).</div>` : ''}
+              ${uniformExemption ? `<div class="mt-2 text-[11px] font-semibold text-sky-700">Pengecualian seragam: ${escapeHtml(uniformExemption.status)}${uniformExemption.source ? ` • ${escapeHtml(uniformExemption.source)}` : ''}. Tidak dihitung Belum Lengkap/Belum Kumpul.</div>` : ''}
               ${rosterInfo.movedOutOfSelected
                 ? `<div class="mt-2 text-[11px] font-semibold text-slate-600">Ceklis dikunci karena santri sudah pindah ke ${escapeHtml(s.asrama)}.</div>`
                 : ''}
@@ -3521,19 +3630,22 @@
         const hasCollected = !pausedDate && !isNewBeforeJoin && collectedItems.length > 0;
         const canEditPickup = !pausedDate &&
           isPickupEditable(s, dateStr, uniformType, selectedPickupAsrama, hasCollected);
-        return { s, isNewBeforeJoin, rosterInfo, srcInfo, collectedItems, pickedItems, hasCollected, canEditPickup };
+        const uniformExemption = getActiveUniformExemption(s);
+        return { s, isNewBeforeJoin, rosterInfo, srcInfo, collectedItems, pickedItems, hasCollected, canEditPickup: canEditPickup && !uniformExemption, uniformExemption };
       });
 
       resolvedRows.sort((a, b) => (b.hasCollected ? 1 : 0) - (a.hasCollected ? 1 : 0));
 
       const tbody = document.getElementById('pickupTableBody');
-      tbody.innerHTML = resolvedRows.map(({ s, isNewBeforeJoin, rosterInfo, srcInfo, collectedItems, pickedItems, hasCollected, canEditPickup }) => {
+      tbody.innerHTML = resolvedRows.map(({ s, isNewBeforeJoin, rosterInfo, srcInfo, collectedItems, pickedItems, hasCollected, canEditPickup, uniformExemption }) => {
         const items = state.uniforms[uniformType]?.[s.gender] || [];
         const allPicked = hasCollected && collectedItems.every(it => pickedItems.includes(it));
         const diffDayLabel = hasCollected && srcInfo.sourceDate !== dateStr ? ` (Kumpul ${srcInfo.sourceDate})` : '';
         const pickupLockReason = getPickupLockReason(s, rosterInfo, hasCollected);
         const pickupStatusBadge = pausedDate
           ? `<span class="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-900">Tidak dihitung (OFF)</span>`
+          : uniformExemption
+            ? `<span class="rounded-full bg-sky-100 px-2.5 py-1 font-semibold text-sky-800">Pengecualian: ${escapeHtml(uniformExemption.status)}</span>`
           : isNewBeforeJoin
           ? `<span class="rounded-full bg-slate-200 px-2.5 py-1 font-semibold text-slate-700">Baru Ditambahkan</span>`
           : rosterInfo.movedOutOfSelected
@@ -3579,7 +3691,9 @@
               ${!hasCollected ? '-' : allPicked ? '<span class="text-emerald-700">Sudah Diambil</span>' : pickedItems.length > 0 ? '<span class="text-amber-700">Sebagian Diambil</span>' : '<span class="text-slate-600">Belum Diambil</span>'}
             </td>
             <td class="p-3 text-xs text-slate-600">
-              ${isNewBeforeJoin
+              ${uniformExemption
+                ? `Pengecualian seragam: ${escapeHtml(uniformExemption.status)}${uniformExemption.source ? ` • ${escapeHtml(uniformExemption.source)}` : ''}`
+                : isNewBeforeJoin
                 ? 'Belum masuk pada tanggal ini'
                 : pickupLockReason || (!hasCollected ? (srcInfo.rec.collectNote || 'Tidak mengumpulkan baju') : 'Siap diambil')}
             </td>
@@ -4206,8 +4320,14 @@
       const code = document.getElementById('newKode').value.trim();
       const name = document.getElementById('newNama').value.trim();
       const asrama = document.getElementById('newAsrama').value;
+      const kelas = document.getElementById('newKelas')?.value || 'Belum Diatur';
+      const rombel = document.getElementById('newRombel')?.value || 'Belum Diatur';
       const gender = document.getElementById('newGender').value;
       if (!code || !name || !asrama) return;
+      if (kelas !== 'Belum Diatur' && !state.classRombelList.some(item => item.kelas === kelas && item.rombel === rombel)) {
+        alert('Kelas dan rombel harus dipilih dari daftar Kelola Kelas & Rombel.');
+        return;
+      }
       if (!requireActionPermission('database.manage', gender)) return;
       if (!await tryRecordLaundryHistory('database', { operation: 'santri_add', santri_code: code, gender })) return;
       if (!await tryRecordLaundryHistory('mutation', { operation: 'santri_add', santri_code: code, gender })) return;
@@ -4219,6 +4339,8 @@
         code,
         name,
         asrama,
+        kelas,
+        rombel,
         gender,
         joinedDate: TODAY_STR,
         status: 'Aktif'
@@ -4247,6 +4369,39 @@
       addSantriButton.dataset.permissionGender = event.target.value;
       applyActionControlStates();
     });
+
+    async function changeSantriClassRombel(id, field, value) {
+      const santri = state.santri.find(item => item.id === id);
+      if (!santri) return;
+      if (!requireActionPermission('database.manage', santri.gender)) return;
+      if (value === 'Belum Diatur') {
+        santri.kelas = field === 'kelas' ? 'Belum Diatur' : santri.kelas;
+        santri.rombel = field === 'rombel' ? 'Belum Diatur' : santri.rombel;
+      } else if (field === 'kelas') {
+        const rombels = state.classRombelList.filter(item => item.kelas === value).map(item => item.rombel);
+        santri.kelas = value;
+        if (!rombels.includes(santri.rombel)) santri.rombel = rombels[0] || 'Belum Diatur';
+      } else {
+        const validRombel = state.classRombelList.some(item =>
+          item.kelas === santri.kelas && item.rombel === value
+        );
+        if (!validRombel) {
+          alert('Rombel tersebut tidak terdaftar pada kelas santri.');
+          renderAll();
+          return;
+        }
+        santri.rombel = value;
+      }
+      if (!await tryRecordLaundryHistory('database', {
+        operation: 'santri_class_rombel_change',
+        santri_id: id,
+        santri_name: santri.name,
+        field,
+        value
+      })) return;
+      saveState();
+      renderAll();
+    }
 
     async function changeSantriStatus(id, newStatus) {
       const s = state.santri.find(x => x.id === id);
@@ -4331,6 +4486,100 @@
       saveState();
       closeUtilModal();
       renderAll();
+    }
+
+    function openClassRombelManagerModal() {
+      if (!requireActionPermission('database.manage', 'all')) return;
+      document.getElementById('utilModalTitle').textContent = 'Kelola Kelas & Rombel';
+      document.getElementById('utilModalBody').innerHTML = `
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <input id="newClassNameInput" type="text" placeholder="Kelas, contoh: 7 atau 12" class="rounded-lg border border-slate-300 px-3 py-2 text-xs" />
+          <input id="newRombelNameInput" type="text" placeholder="Rombel, contoh: A atau IPA" class="rounded-lg border border-slate-300 px-3 py-2 text-xs" />
+          <button type="button" data-permission-action="database.manage" data-permission-gender="all" onclick="addClassRombel()" class="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white hover:bg-emerald-800">+ Tambah</button>
+        </div>
+        <div class="space-y-2 pt-2">
+          ${state.classRombelList.map((item, idx) => `
+            <div class="grid grid-cols-1 gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-[1fr_1fr_auto_auto]">
+              <input id="edit-class-${idx}" type="text" value="${escapeHtml(item.kelas)}" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
+              <input id="edit-rombel-${idx}" type="text" value="${escapeHtml(item.rombel)}" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
+              <button type="button" data-permission-action="database.manage" data-permission-gender="all" onclick="renameClassRombel(${idx})" class="rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white">Ubah</button>
+              <button type="button" data-permission-action="database.manage" data-permission-gender="all" onclick="removeClassRombel(${idx})" class="rounded-lg bg-rose-700 px-3 py-1.5 font-semibold text-white">Hapus</button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      document.getElementById('utilityModal').classList.remove('hidden');
+      applyActionControlStates();
+    }
+
+    async function addClassRombel() {
+      if (!requireActionPermission('database.manage', 'all')) return;
+      const kelas = document.getElementById('newClassNameInput')?.value.trim();
+      const rombel = document.getElementById('newRombelNameInput')?.value.trim();
+      if (!kelas || !rombel) return;
+      if (state.classRombelList.some(item =>
+        item.kelas.toLowerCase() === kelas.toLowerCase() &&
+        item.rombel.toLowerCase() === rombel.toLowerCase()
+      )) {
+        alert('Kelas dan rombel tersebut sudah ada.');
+        return;
+      }
+      if (!await tryRecordLaundryHistory('database', { operation: 'class_rombel_add', kelas, rombel })) return;
+      state.classRombelList.push({ id: `kelas-${Date.now()}`, kelas, rombel });
+      saveState();
+      renderAll();
+      openClassRombelManagerModal();
+    }
+
+    async function renameClassRombel(idx) {
+      if (!requireActionPermission('database.manage', 'all')) return;
+      const item = state.classRombelList[idx];
+      if (!item) return;
+      const oldKelas = item.kelas;
+      const oldRombel = item.rombel;
+      const kelas = document.getElementById(`edit-class-${idx}`)?.value.trim();
+      const rombel = document.getElementById(`edit-rombel-${idx}`)?.value.trim();
+      if (!kelas || !rombel) return;
+      if (!await tryRecordLaundryHistory('database', {
+        operation: 'class_rombel_rename',
+        from: `${oldKelas}/${oldRombel}`,
+        to: `${kelas}/${rombel}`
+      })) return;
+      item.kelas = kelas;
+      item.rombel = rombel;
+      state.santri.forEach(santri => {
+        if (santri.kelas === oldKelas && santri.rombel === oldRombel) {
+          santri.kelas = kelas;
+          santri.rombel = rombel;
+        }
+      });
+      saveState();
+      renderAll();
+      openClassRombelManagerModal();
+    }
+
+    async function removeClassRombel(idx) {
+      if (!requireActionPermission('database.manage', 'all')) return;
+      const item = state.classRombelList[idx];
+      if (!item) return;
+      if (!confirm(`Hapus ${item.kelas}/${item.rombel}? Santri pada daftar ini akan dikembalikan ke status "Belum Diatur".`)) return;
+      if (!await tryRecordLaundryHistory('database', {
+        operation: 'class_rombel_remove',
+        kelas: item.kelas,
+        rombel: item.rombel
+      })) return;
+      state.santri.forEach(santri => {
+        if (santri.kelas === item.kelas && santri.rombel === item.rombel) {
+          santri.kelas = 'Belum Diatur';
+          santri.rombel = 'Belum Diatur';
+          delete santri.uniformExemptionStatus;
+          delete santri.uniformExemptionSource;
+        }
+      });
+      state.classRombelList.splice(idx, 1);
+      saveState();
+      renderAll();
+      openClassRombelManagerModal();
     }
 
     function openAsramaManagerModal() {
@@ -4574,6 +4823,199 @@
       document.getElementById('utilityModal').classList.add('hidden');
     }
 
+    function getUniqueClassList() {
+      const classes = [...new Set(state.classRombelList.map(item => item.kelas).filter(Boolean))];
+      return classes.sort((a, b) => String(a).localeCompare(String(b), 'id', { numeric: true }));
+    }
+
+    function updateNewKelasOptions() {
+      const kelasSelect = document.getElementById('newKelas');
+      const rombelSelect = document.getElementById('newRombel');
+      if (!kelasSelect || !rombelSelect) return;
+      const previousKelas = kelasSelect.value;
+      kelasSelect.innerHTML =
+        `<option value="Belum Diatur">Belum Diatur</option>` +
+        getUniqueClassList().map(kelas => `<option value="${escapeHtml(kelas)}">${escapeHtml(kelas)}</option>`).join('');
+      if (getUniqueClassList().includes(previousKelas) || previousKelas === 'Belum Diatur') {
+        kelasSelect.value = previousKelas;
+      }
+      updateNewRombelOptions();
+    }
+
+    function updateNewRombelOptions() {
+      const kelasSelect = document.getElementById('newKelas');
+      const rombelSelect = document.getElementById('newRombel');
+      if (!kelasSelect || !rombelSelect) return;
+      const kelas = kelasSelect.value;
+      const previousRombel = rombelSelect.value;
+      const rombels = kelas === 'Belum Diatur'
+        ? ['Belum Diatur']
+        : [...new Set(state.classRombelList.filter(item => item.kelas === kelas).map(item => item.rombel))];
+      rombelSelect.innerHTML = rombels.map(rombel =>
+        `<option value="${escapeHtml(rombel)}">${escapeHtml(rombel)}</option>`
+      ).join('');
+      if (rombels.includes(previousRombel)) rombelSelect.value = previousRombel;
+    }
+
+    function updateExemptionRombelOptions() {
+      const classSelect = document.getElementById('exemptionClassSelect');
+      const rombelSelect = document.getElementById('exemptionRombelSelect');
+      if (!classSelect || !rombelSelect) return;
+      const kelas = classSelect.value;
+      if (kelas === 'UMUM') {
+        rombelSelect.innerHTML = '<option value="UMUM">UMUM</option>';
+        rombelSelect.value = 'UMUM';
+        return;
+      }
+      const rombels = [...new Set(
+        state.classRombelList
+          .filter(item => item.kelas === kelas)
+          .map(item => item.rombel)
+      )];
+      rombelSelect.innerHTML = rombels.map(rombel =>
+        `<option value="${escapeHtml(rombel)}">${escapeHtml(rombel)}</option>`
+      ).join('');
+    }
+
+    function renderExemptionManager() {
+      const classSelect = document.getElementById('exemptionClassSelect');
+      if (!classSelect) return;
+      const previousClass = classSelect.value;
+      const classes = ['UMUM', ...getUniqueClassList()];
+      classSelect.innerHTML = classes.map(kelas =>
+        `<option value="${escapeHtml(kelas)}">${kelas === 'UMUM' ? 'UMUM (Semua Santri)' : `Kelas ${escapeHtml(kelas)}`}</option>`
+      ).join('');
+      if (classes.includes(previousClass)) classSelect.value = previousClass;
+      updateExemptionRombelOptions();
+      renderExemptionStudentList();
+    }
+
+    function getExemptionTargetSantri() {
+      const kelas = document.getElementById('exemptionClassSelect')?.value;
+      const rombel = document.getElementById('exemptionRombelSelect')?.value;
+      return state.santri.filter(santri => {
+        if (santri.status !== 'Aktif') return false;
+        if (kelas === 'UMUM') return true;
+        return santri.kelas === kelas && santri.rombel === rombel;
+      });
+    }
+
+    function getActiveUniformExemption(santri) {
+      if (!santri?.uniformExemptionStatus) return null;
+      if (santri.uniformExemptionStatus === 'Sudah Diterima') return null;
+      return {
+        status: santri.uniformExemptionStatus,
+        source: santri.uniformExemptionSource || 'Manual'
+      };
+    }
+
+    function renderExemptionStudentList() {
+      const container = document.getElementById('exemptionStudentList');
+      if (!container) return;
+      const santriList = getExemptionTargetSantri();
+      if (!santriList.length) {
+        container.innerHTML = '<p class="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">Tidak ada santri aktif pada kelas dan rombel yang dipilih.</p>';
+        return;
+      }
+      container.innerHTML = santriList.map(santri => {
+        const activeExemption = getActiveUniformExemption(santri);
+        const checked = Boolean(activeExemption);
+        return `
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-2.5">
+            <label class="flex min-w-0 flex-1 items-center gap-2 text-xs text-slate-700">
+              <input type="checkbox" class="exemption-student-checkbox h-4 w-4 accent-emerald-700" data-santri-id="${escapeHtml(santri.id)}" ${checked ? 'checked' : ''} />
+              <span class="min-w-0">
+                <b class="block truncate text-slate-900">${escapeHtml(santri.name)}</b>
+                <span>${escapeHtml(santri.code)} • ${escapeHtml(santri.kelas || 'Belum Diatur')} ${escapeHtml(santri.rombel || '')}</span>
+              </span>
+            </label>
+            ${checked ? `
+              <select onchange="updateSantriExemptionStatus('${escapeHtml(santri.id)}', this.value)" class="max-w-full rounded-lg border border-slate-300 px-2 py-1 text-xs">
+                ${UNIFORM_EXEMPTION_STATUSES.map(status =>
+                  `<option value="${escapeHtml(status)}" ${santri.uniformExemptionStatus === status ? 'selected' : ''}>${escapeHtml(status)}</option>`
+                ).join('')}
+              </select>
+              <button type="button" data-permission-action="schedule.manage" data-permission-gender="${santri.gender}" onclick="removeSantriExemption('${escapeHtml(santri.id)}')" class="rounded-lg bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100">
+                Hapus Pengecualian
+              </button>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleExemptionSelectAll(checked) {
+      document.querySelectorAll('.exemption-student-checkbox').forEach(input => {
+        input.checked = checked;
+      });
+    }
+
+    async function applyExemptionToSelected() {
+      if (!requireActionPermission('schedule.manage', 'all')) return;
+      const status = document.getElementById('exemptionStatusSelect')?.value;
+      const selectedIds = [...document.querySelectorAll('.exemption-student-checkbox:checked')]
+        .map(input => input.dataset.santriId);
+      if (!status || !selectedIds.length) {
+        alert('Pilih minimal satu santri, lalu tentukan status pengecualian.');
+        return;
+      }
+      if (!await tryRecordLaundryHistory('schedule', {
+        operation: 'uniform_exemption_apply',
+        count: selectedIds.length,
+        status,
+        source: `${document.getElementById('exemptionClassSelect')?.value || ''}/${document.getElementById('exemptionRombelSelect')?.value || ''}`
+      })) return;
+      const source = `${document.getElementById('exemptionClassSelect')?.value || 'UMUM'} ${document.getElementById('exemptionRombelSelect')?.value || ''}`.trim();
+      selectedIds.forEach(id => {
+        const santri = state.santri.find(item => item.id === id);
+        if (!santri) return;
+        if (status === 'Sudah Diterima') {
+          delete santri.uniformExemptionStatus;
+          delete santri.uniformExemptionSource;
+          return;
+        }
+        santri.uniformExemptionStatus = status;
+        santri.uniformExemptionSource = source;
+      });
+      saveState();
+      renderAll();
+    }
+
+    async function updateSantriExemptionStatus(id, status) {
+      if (!requireActionPermission('schedule.manage', 'all')) return;
+      const santri = state.santri.find(item => item.id === id);
+      if (!santri) return;
+      if (!UNIFORM_EXEMPTION_STATUSES.includes(status)) return;
+      if (!await tryRecordLaundryHistory('schedule', {
+        operation: 'uniform_exemption_status',
+        santri_id: id,
+        santri_name: santri.name,
+        status
+      })) return;
+      santri.uniformExemptionStatus = status;
+      if (status === 'Sudah Diterima') {
+        delete santri.uniformExemptionStatus;
+        delete santri.uniformExemptionSource;
+      }
+      saveState();
+      renderAll();
+    }
+
+    async function removeSantriExemption(id) {
+      if (!requireActionPermission('schedule.manage', 'all')) return;
+      const santri = state.santri.find(item => item.id === id);
+      if (!santri) return;
+      if (!await tryRecordLaundryHistory('schedule', {
+        operation: 'uniform_exemption_remove',
+        santri_id: id,
+        santri_name: santri.name
+      })) return;
+      delete santri.uniformExemptionStatus;
+      delete santri.uniformExemptionSource;
+      saveState();
+      renderAll();
+    }
+
     function renderDatabaseTab() {
       const addSantriButton = document.querySelector('#addSantriForm button[type="submit"]');
       addSantriButton.dataset.permissionGender = document.getElementById('newGender').value;
@@ -4581,6 +5023,7 @@
       const prevVal = asramaSel.value;
       asramaSel.innerHTML = state.asramaList.map(a => `<option value="${a}">${a}</option>`).join('');
       if (state.asramaList.includes(prevVal)) asramaSel.value = prevVal;
+      updateNewKelasOptions();
 
       const tbody = document.getElementById('dbTableBody');
       tbody.innerHTML = state.santri.map(s => {
@@ -4590,6 +5033,20 @@
             <td class="p-3 font-mono text-xs">${s.code}</td>
             <td class="p-3 font-semibold ${inactive ? 'line-through' : 'text-slate-900'}">${s.name}</td>
             <td class="p-3 text-xs font-medium">${s.asrama}</td>
+            <td class="p-3">
+              <select data-permission-action="database.manage" data-permission-gender="${s.gender}" onchange="changeSantriClassRombel('${s.id}', 'kelas', this.value)" class="max-w-24 rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-800">
+                ${['Belum Diatur', ...getUniqueClassList()].map(kelas =>
+                  `<option value="${escapeHtml(kelas)}" ${(s.kelas || 'Belum Diatur') === kelas ? 'selected' : ''}>${escapeHtml(kelas)}</option>`
+                ).join('')}
+              </select>
+            </td>
+            <td class="p-3">
+              <select data-permission-action="database.manage" data-permission-gender="${s.gender}" onchange="changeSantriClassRombel('${s.id}', 'rombel', this.value)" class="max-w-28 rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-800">
+                ${['Belum Diatur', ...new Set(state.classRombelList.filter(item => item.kelas === (s.kelas || 'Belum Diatur')).map(item => item.rombel))].map(rombel =>
+                  `<option value="${escapeHtml(rombel)}" ${(s.rombel || 'Belum Diatur') === rombel ? 'selected' : ''}>${escapeHtml(rombel)}</option>`
+                ).join('')}
+              </select>
+            </td>
             <td class="p-3 text-xs">${s.gender}</td>
             <td class="p-3 text-xs">${s.joinedDate || '-'}</td>
             <td class="p-3">
@@ -4613,8 +5070,8 @@
 
     function downloadExcelTemplate() {
       const ws = XLSX.utils.json_to_sheet([
-        { Kode: 'KODE-BEBAS-01', Nama: 'Muhammad Ali', Asrama: 'Ar-Rahman', Gender: 'Pria', Status: 'Aktif' },
-        { Kode: 'KODE-BEBAS-02', Nama: 'Hafsah Azzahra', Asrama: 'Khadijah', Gender: 'Wanita', Status: 'Aktif' }
+        { Kode: 'KODE-BEBAS-01', Nama: 'Muhammad Ali', Asrama: 'Ar-Rahman', Kelas: '7', Rombel: 'A', Gender: 'Pria', Status: 'Aktif' },
+        { Kode: 'KODE-BEBAS-02', Nama: 'Hafsah Azzahra', Asrama: 'Khadijah', Kelas: '7', Rombel: 'B', Gender: 'Wanita', Status: 'Aktif' }
       ]);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Template_Santri');
@@ -4633,6 +5090,8 @@
         Kode: s.code,
         Nama: s.name,
         Asrama: s.asrama,
+        Kelas: s.kelas || 'Belum Diatur',
+        Rombel: s.rombel || 'Belum Diatur',
         Gender: s.gender,
         Status: s.status
       }));
@@ -4672,17 +5131,37 @@
           const code = String(row.Kode || row.kode || `IMP-${idx + 1}`).trim();
           const name = String(row.Nama || row.nama || '').trim();
           const asrama = String(row.Asrama || row.asrama || state.asramaList[0] || 'Ar-Rahman').trim();
+          let kelas = String(row.Kelas || row.kelas || 'Belum Diatur').trim();
+          let rombel = String(row.Rombel || row.rombel || 'Belum Diatur').trim();
           if (!state.asramaList.includes(asrama)) state.asramaList.push(asrama);
+          if (kelas !== 'Belum Diatur' && rombel !== 'Belum Diatur') {
+            const normalized = state.classRombelList.find(item =>
+              item.kelas.toLowerCase() === kelas.toLowerCase() &&
+              item.rombel.toLowerCase() === rombel.toLowerCase()
+            );
+            if (!normalized) {
+              state.classRombelList.push({
+                id: `kelas-${Date.now()}-${idx}`,
+                kelas,
+                rombel
+              });
+            } else {
+              kelas = normalized.kelas;
+              rombel = normalized.rombel;
+            }
+          }
           const status = ['Aktif', 'Alumni', 'Keluar', 'Pindah Sekolah'].includes(row.Status) ? row.Status : 'Aktif';
           if (!name) return;
           const existing = state.santri.find(x => x.name.toLowerCase() === name.toLowerCase());
           if (existing) {
             existing.code = code;
             existing.asrama = asrama;
+            existing.kelas = kelas;
+            existing.rombel = rombel;
             existing.gender = gender;
             existing.status = status;
           } else {
-            state.santri.push({ id: 's-' + Date.now() + '-' + idx, code, name, asrama, gender, joinedDate: TODAY_STR, status });
+            state.santri.push({ id: 's-' + Date.now() + '-' + idx, code, name, asrama, kelas, rombel, gender, joinedDate: TODAY_STR, status });
           }
         });
         saveState();
@@ -5431,7 +5910,7 @@
     const MAX_BACKUP_PAUSE_ROWS = 10000;
     const MAX_BACKUP_HISTORY_ROWS = 10000;
     const BACKUP_ENTITY_TYPES = new Set([
-      'app_settings', 'schedule', 'uniforms', 'asrama_list', 'santri',
+      'app_settings', 'schedule', 'uniforms', 'asrama_list', 'class_rombel_list', 'santri',
       'record_collection', 'record_pickup', 'record_late', 'pickup_delegate',
       'late_queue', 'mutations', 'berita_acara', 'officer_profile'
     ]);
